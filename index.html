@@ -281,7 +281,7 @@
       </div>
     </div>
 
-    <!-- TAB 4: 數據統計與 Excel 匯出 -->
+    <!-- TAB 4: 數據統計與匯出 -->
     <div id="sec-analytics" class="hidden space-y-6">
       <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
         <div class="p-4 border-b border-slate-200 flex flex-wrap justify-between items-center gap-3">
@@ -293,6 +293,10 @@
             <select id="analytics-team-filter" onchange="loadAnalytics()" class="bg-slate-50 border border-slate-300 text-slate-800 text-xs rounded-lg px-3 py-2 focus:ring-indigo-500">
               <option value="ALL">顯示所有 Team</option>
             </select>
+            <button onclick="openCsvExportModal()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-4 py-2 rounded-lg text-xs shadow transition flex items-center space-x-1.5">
+              <i class="fa-solid fa-file-csv"></i>
+              <span>匯出考勤資料 (CSV)</span>
+            </button>
             <button onclick="exportAnalyticsToExcel()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-lg text-xs shadow transition flex items-center space-x-1.5">
               <i class="fa-solid fa-file-excel"></i>
               <span>匯出 Excel 統計報表 (.xlsx)</span>
@@ -459,6 +463,87 @@
     </div>
   </div>
 
+  <!-- MODAL: 自訂欄位匯出 CSV -->
+  <div id="modal-csv-export" class="hidden fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-xl shadow-2xl max-w-md w-full p-6 space-y-4">
+      <div class="flex justify-between items-center border-b pb-3">
+        <h3 class="text-base font-bold text-slate-800">選擇要匯出的考勤資料欄位 (CSV)</h3>
+        <button onclick="closeModal('modal-csv-export')" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark text-lg"></i></button>
+      </div>
+
+      <div class="flex justify-between items-center text-xs">
+        <span class="text-slate-500" id="csv-export-scope-hint">匯出範圍：目前篩選結果</span>
+        <div class="space-x-3">
+          <button type="button" onclick="toggleAllCsvCheckboxes(true)" class="text-indigo-600 hover:underline font-semibold">全選</button>
+          <button type="button" onclick="toggleAllCsvCheckboxes(false)" class="text-slate-500 hover:underline">全部取消</button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2.5 text-xs text-slate-700 bg-slate-50 p-3.5 rounded-lg border border-slate-200">
+        <label class="flex items-center space-x-2 cursor-pointer">
+          <input type="checkbox" value="name" checked class="csv-export-col rounded text-indigo-600 focus:ring-indigo-500">
+          <span>成員姓名</span>
+        </label>
+        <label class="flex items-center space-x-2 cursor-pointer">
+          <input type="checkbox" value="email" class="csv-export-col rounded text-indigo-600 focus:ring-indigo-500">
+          <span>學校 Email</span>
+        </label>
+        <label class="flex items-center space-x-2 cursor-pointer">
+          <input type="checkbox" value="team" checked class="csv-export-col rounded text-indigo-600 focus:ring-indigo-500">
+          <span>Team</span>
+        </label>
+        <label class="flex items-center space-x-2 cursor-pointer">
+          <input type="checkbox" value="role" class="csv-export-col rounded text-indigo-600 focus:ring-indigo-500">
+          <span>職位</span>
+        </label>
+        <label class="flex items-center space-x-2 cursor-pointer">
+          <input type="checkbox" value="total" checked class="csv-export-col rounded text-indigo-600 focus:ring-indigo-500">
+          <span>應到次數</span>
+        </label>
+        <label class="flex items-center space-x-2 cursor-pointer">
+          <input type="checkbox" value="present" checked class="csv-export-col rounded text-indigo-600 focus:ring-indigo-500">
+          <span>準時</span>
+        </label>
+        <label class="flex items-center space-x-2 cursor-pointer">
+          <input type="checkbox" value="late" checked class="csv-export-col rounded text-indigo-600 focus:ring-indigo-500">
+          <span>遲到</span>
+        </label>
+        <label class="flex items-center space-x-2 cursor-pointer">
+          <input type="checkbox" value="absent" checked class="csv-export-col rounded text-indigo-600 focus:ring-indigo-500">
+          <span>缺席</span>
+        </label>
+        <label class="flex items-center space-x-2 cursor-pointer">
+          <input type="checkbox" value="punctualityRate" checked class="csv-export-col rounded text-indigo-600 focus:ring-indigo-500">
+          <span>準時率 (%)</span>
+        </label>
+        <label class="flex items-center space-x-2 cursor-pointer">
+          <input type="checkbox" value="attendanceRate" checked class="csv-export-col rounded text-indigo-600 focus:ring-indigo-500">
+          <span>總出席率 (%)</span>
+        </label>
+        <label class="flex items-center space-x-2 cursor-pointer">
+          <input type="checkbox" value="lateRate" checked class="csv-export-col rounded text-indigo-600 focus:ring-indigo-500">
+          <span>遲到率 (%)</span>
+        </label>
+        <label class="flex items-center space-x-2 cursor-pointer">
+          <input type="checkbox" value="absentRate" checked class="csv-export-col rounded text-indigo-600 focus:ring-indigo-500">
+          <span>缺席率 (%)</span>
+        </label>
+        <label class="flex items-center space-x-2 cursor-pointer">
+          <input type="checkbox" value="coverCount" class="csv-export-col rounded text-indigo-600 focus:ring-indigo-500">
+          <span>代更協助次數</span>
+        </label>
+      </div>
+
+      <div class="flex justify-end space-x-2 pt-2 border-t">
+        <button onclick="closeModal('modal-csv-export')" class="px-4 py-2 bg-slate-100 text-slate-600 text-xs font-bold rounded-lg">取消</button>
+        <button onclick="confirmAndExportCSV()" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-lg flex items-center space-x-1.5">
+          <i class="fa-solid fa-download"></i>
+          <span>確認下載 CSV</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- MODAL: 匯入 SPECIAL DUTY 更表 -->
   <div id="modal-import-sd" class="hidden fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 overflow-y-auto">
     <div class="bg-white rounded-xl shadow-2xl max-w-2xl w-full p-6 space-y-4 my-8">
@@ -539,7 +624,7 @@
       <div>
         <label class="block text-xs font-bold text-slate-500 mb-1">搜尋替代人員 (姓名或 Team)</label>
         <div class="relative mb-2">
-          <input type="text" id="cover-user-search" oninput="filterCoverUserOptions()" placeholder="輸入姓名或 Team 關鍵字..." class="w-full border border-slate-300 rounded px-3 py-1.5 text-xs focus:ring-indigo-50 pl-8">
+          <input type="text" id="cover-user-search" oninput="filterCoverUserOptions()" placeholder="輸入姓名或 Team 關鍵字..." class="w-full border border-slate-300 rounded px-3 py-1.5 text-xs focus:ring-indigo-500 pl-8">
           <i class="fa-solid fa-magnifying-glass absolute left-2.5 top-2.5 text-slate-400 text-xs"></i>
         </div>
         <label class="block text-xs font-bold text-slate-500 mb-1">替代人員 (Cover Member)</label>
@@ -1126,7 +1211,7 @@
     }
 
     // ==========================================
-    // 考勤數據統計與一鍵匯出 EXCEL (.xlsx)
+    // 考勤數據統計與匯出 (CSV 自訂欄位 + Excel)
     // ==========================================
     function computeDetailedAnalytics() {
       const currentAcademicYear = STATE.calendar?.academicYear || (STATE.allCalendar[0]?.academicYear ?? '2026-2027');
@@ -1183,12 +1268,8 @@
       });
     }
 
-    function loadAnalytics() {
-      const tbody = document.getElementById('analytics-table-body');
+    function getFilteredAnalyticsRows() {
       const teamFilterEl = document.getElementById('analytics-team-filter');
-      if (!tbody) return;
-      tbody.innerHTML = '';
-
       const selectedTeam = teamFilterEl ? teamFilterEl.value : 'ALL';
       let rows = computeDetailedAnalytics();
 
@@ -1201,6 +1282,15 @@
       }
 
       rows.sort((a, b) => (b.late + b.absent) - (a.late + a.absent) || a.team.localeCompare(b.team));
+      return rows;
+    }
+
+    function loadAnalytics() {
+      const tbody = document.getElementById('analytics-table-body');
+      if (!tbody) return;
+      tbody.innerHTML = '';
+
+      const rows = getFilteredAnalyticsRows();
 
       rows.forEach(row => {
         const tr = document.createElement('tr');
@@ -1219,6 +1309,78 @@
         `;
         tbody.appendChild(tr);
       });
+    }
+
+    function openCsvExportModal() {
+      const teamFilterEl = document.getElementById('analytics-team-filter');
+      const hintEl = document.getElementById('csv-export-scope-hint');
+      if (hintEl) {
+        if (STATE.currentUser.role === 'Leader') {
+          hintEl.textContent = `匯出範圍：${STATE.currentUser.team}`;
+        } else if (teamFilterEl && teamFilterEl.value !== 'ALL') {
+          hintEl.textContent = `匯出範圍：${teamFilterEl.value}`;
+        } else {
+          hintEl.textContent = '匯出範圍：所有 Team';
+        }
+      }
+      document.getElementById('modal-csv-export').classList.remove('hidden');
+    }
+
+    function toggleAllCsvCheckboxes(checked) {
+      document.querySelectorAll('.csv-export-col').forEach(cb => cb.checked = checked);
+    }
+
+    function confirmAndExportCSV() {
+      const checkboxes = Array.from(document.querySelectorAll('.csv-export-col')).filter(cb => cb.checked);
+      if (checkboxes.length === 0) {
+        alert('請至少勾選一項要匯出的資料欄位！');
+        return;
+      }
+
+      const fieldConfig = {
+        name: { label: '成員姓名', get: r => r.name },
+        email: { label: '學校 Email', get: r => r.email },
+        team: { label: 'Team', get: r => r.team },
+        role: { label: '職位', get: r => r.role },
+        total: { label: '應到次數', get: r => r.total },
+        present: { label: '準時', get: r => r.present },
+        late: { label: '遲到', get: r => r.late },
+        absent: { label: '缺席', get: r => r.absent },
+        punctualityRate: { label: '準時率 (%)', get: r => r.total > 0 ? `${(r.punctualityRate * 100).toFixed(1)}%` : '0.0%' },
+        attendanceRate: { label: '總出席率 (%)', get: r => r.total > 0 ? `${(r.attendanceRate * 100).toFixed(1)}%` : '0.0%' },
+        lateRate: { label: '遲到率 (%)', get: r => r.total > 0 ? `${(r.lateRate * 100).toFixed(1)}%` : '0.0%' },
+        absentRate: { label: '缺席率 (%)', get: r => r.total > 0 ? `${(r.absentRate * 100).toFixed(1)}%` : '0.0%' },
+        coverCount: { label: '代更協助次數', get: r => r.coverCount }
+      };
+
+      const selectedFields = checkboxes.map(cb => fieldConfig[cb.value]).filter(Boolean);
+      const rows = getFilteredAnalyticsRows();
+
+      const csvLines = [];
+      csvLines.push(selectedFields.map(f => `"${f.label}"`).join(','));
+
+      rows.forEach(row => {
+        const line = selectedFields.map(f => {
+          const val = String(f.get(row) ?? '').replace(/"/g, '""');
+          return `"${val}"`;
+        }).join(',');
+        csvLines.push(line);
+      });
+
+      const csvContent = '\uFEFF' + csvLines.join('\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', `領袖生考勤數據統計_${STATE.today}.csv`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+
+      closeModal('modal-csv-export');
+      showSaveStatus('CSV 考勤資料已成功匯出！');
     }
 
     function exportAnalyticsToExcel() {
