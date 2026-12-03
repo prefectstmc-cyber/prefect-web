@@ -1,0 +1,2199 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>領袖生點名與考勤管理系統</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body class="bg-slate-100 text-slate-800 font-sans min-h-screen">
+
+  <!-- 登入驗證畫面 (未登入前鎖定全頁) -->
+  <div id="login-screen" class="fixed inset-0 bg-slate-900/90 backdrop-blur-md z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-7 space-y-5">
+      <div class="text-center space-y-1.5">
+        <div class="w-12 h-12 rounded-full bg-indigo-100 text-indigo-600 flex items-center justify-center mx-auto text-xl font-bold">
+          <i class="fa-solid fa-shield-halved"></i>
+        </div>
+        <h2 class="text-xl font-bold text-slate-900">領袖生點名系統登入</h2>
+        <p class="text-xs text-slate-500">資料儲存於私人加密倉庫，請輸入授權憑證登入</p>
+      </div>
+
+      <div id="login-error-box" class="hidden bg-rose-50 border border-rose-200 text-rose-700 text-xs p-3 rounded-lg"></div>
+
+      <div class="space-y-3 text-xs">
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block font-bold text-slate-600 mb-1">GitHub 帳號 (Owner)</label>
+            <input type="text" id="login-owner" placeholder="例如: school-prefect" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500">
+          </div>
+          <div>
+            <label class="block font-bold text-slate-600 mb-1">私人資料倉庫 (Repo)</label>
+            <input type="text" id="login-repo" placeholder="例如: prefect-data" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500">
+          </div>
+        </div>
+        <div>
+          <label class="block font-bold text-slate-600 mb-1">個人學校 Email</label>
+          <input type="email" id="login-email" placeholder="name@school.edu.hk" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500">
+        </div>
+        <div>
+          <label class="block font-bold text-slate-600 mb-1">存取憑證 (GitHub Access Token)</label>
+          <input type="password" id="login-token" placeholder="github_pat_..." class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500">
+          <p class="text-[11px] text-slate-400 mt-1">一般隊員請輸入唯讀 Token；Leaders 請輸入讀寫 Token。</p>
+        </div>
+        <label class="flex items-center space-x-2 pt-1 cursor-pointer select-none">
+          <input type="checkbox" id="login-remember" checked class="rounded text-indigo-600 focus:ring-indigo-500">
+          <span class="text-slate-600">在此裝置記住我的登入狀態</span>
+        </label>
+      </div>
+
+      <button id="btn-login" onclick="handleLogin()" class="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl text-sm shadow-md transition flex items-center justify-center space-x-2">
+        <i class="fa-solid fa-right-to-bracket"></i>
+        <span class="btn-text">驗證並進入系統</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- 載入全頁遮罩 -->
+  <div id="loading-overlay" class="hidden fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-40 flex items-center justify-center">
+    <div class="bg-white p-6 rounded-xl shadow-xl flex items-center space-x-4">
+      <i class="fa-solid fa-spinner fa-spin text-2xl text-indigo-600"></i>
+      <span class="text-slate-700 font-medium" id="loading-msg">正在從 GitHub 私人倉庫讀取資料⋯</span>
+    </div>
+  </div>
+
+  <!-- 主系統容器 -->
+  <div id="app-container" class="hidden max-w-7xl mx-auto px-4 py-6">
+
+    <!-- 頂部資訊欄 -->
+    <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4 mb-6 flex flex-wrap justify-between items-center gap-4">
+      <div class="flex items-center space-x-3">
+        <div class="w-10 h-10 rounded-full bg-indigo-100 text-indigo-600 flex items-center justify-center font-bold text-lg">
+          <i class="fa-solid fa-user-check"></i>
+        </div>
+        <div>
+          <h1 class="text-lg font-bold text-slate-900" id="user-name">資料讀取中...</h1>
+          <p class="text-xs text-slate-500" id="user-role-team">-- | --</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-3 text-xs">
+        <div class="bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-200">
+          <span class="text-slate-400 block">日期 / 學年</span>
+          <span class="font-bold text-slate-700" id="info-date">--</span>
+          <span class="text-slate-500" id="info-academic-year"></span>
+        </div>
+        <div class="bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-200">
+          <span class="text-slate-400 block">循環週期</span>
+          <span class="font-bold text-slate-700" id="info-cycle">--</span>
+        </div>
+        <div class="bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-200">
+          <span class="text-slate-400 block">時間表類型</span>
+          <span class="font-bold text-slate-700" id="info-schedule-type">--</span>
+        </div>
+        <div class="bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-200">
+          <span class="text-slate-400 block">當日當值 Team</span>
+          <span class="font-bold text-indigo-600" id="info-duty-team">--</span>
+        </div>
+
+        <div class="bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-200 flex items-center space-x-2">
+          <span class="relative flex h-2.5 w-2.5">
+            <span id="status-dot-ping" class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+            <span id="status-dot" class="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
+          </span>
+          <div>
+            <span class="text-slate-400 block text-[10px]">GitHub 同步</span>
+            <span class="font-bold text-slate-600 text-[11px]" id="last-sync-time">已同步</span>
+          </div>
+        </div>
+
+        <button id="refresh-btn" onclick="refreshSystemData()" class="bg-slate-50 hover:bg-slate-100 text-slate-700 px-3 py-2 rounded-lg border border-slate-200 flex items-center space-x-1.5 transition text-xs font-semibold shadow-sm" title="手動重新整理資料">
+          <i class="fa-solid fa-rotate-right"></i>
+          <span>重新整理</span>
+        </button>
+
+        <button onclick="handleLogout()" class="bg-rose-50 hover:bg-rose-100 text-rose-600 px-3 py-2 rounded-lg border border-rose-200 flex items-center space-x-1.5 transition text-xs font-semibold" title="登出並清除憑證">
+          <i class="fa-solid fa-right-from-bracket"></i>
+          <span>登出</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- 頁籤導覽 -->
+    <div class="border-b border-slate-200 mb-6 flex flex-wrap gap-1">
+      <button id="tab-checkin" onclick="switchTab('checkin')" class="py-3 px-4 border-b-2 border-indigo-600 font-medium text-indigo-600 flex items-center space-x-2 text-sm">
+        <i class="fa-solid fa-clipboard-user"></i>
+        <span>每日簽到與名單</span>
+      </button>
+      <button id="tab-special-duty" onclick="switchTab('special-duty')" class="py-3 px-4 border-b-2 border-transparent font-medium text-slate-500 hover:text-slate-700 flex items-center space-x-2 text-sm">
+        <i class="fa-solid fa-star"></i>
+        <span>Special Duty 點名</span>
+      </button>
+      <button id="tab-cycle-plan" onclick="switchTab('cycle-plan')" class="tab-leader-only py-3 px-4 border-b-2 border-transparent font-medium text-slate-500 hover:text-slate-700 flex items-center space-x-2 text-sm">
+        <i class="fa-solid fa-calendar-days"></i>
+        <span>循環排更設定</span>
+      </button>
+      <button id="tab-analytics" onclick="switchTab('analytics')" class="tab-leader-only py-3 px-4 border-b-2 border-transparent font-medium text-slate-500 hover:text-slate-700 flex items-center space-x-2 text-sm">
+        <i class="fa-solid fa-chart-line"></i>
+        <span>考勤數據統計</span>
+      </button>
+    </div>
+
+    <!-- TAB 1: 簽到與名單 -->
+    <div id="sec-checkin" class="space-y-6">
+      <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 flex flex-wrap justify-between items-center gap-4">
+        <div class="flex items-center space-x-4">
+          <div>
+            <label class="block text-xs font-bold text-slate-500 mb-1">時段選擇 (Slot 時間範圍)</label>
+            <select id="slot-select" onchange="onSlotChange()" class="bg-slate-50 border border-slate-300 text-slate-900 text-sm rounded-lg p-2 focus:ring-indigo-500"></select>
+          </div>
+          <div class="text-xs text-slate-500 mt-5" id="slot-time-badge">開始時間: --:--</div>
+        </div>
+
+        <div class="tab-leader-only flex items-center space-x-2">
+          <button onclick="openAdhocModal()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-medium py-2 px-3 rounded-lg text-xs shadow flex items-center space-x-1">
+            <i class="fa-solid fa-plus"></i>
+            <span>新增臨時任務</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-sm">
+            <thead class="bg-slate-50 text-slate-500 border-b border-slate-200 text-xs">
+              <tr>
+                <th class="px-4 py-3 font-semibold">成員姓名</th>
+                <th class="px-4 py-3 font-semibold">隊伍 (Team)</th>
+                <th class="px-4 py-3 font-semibold">崗位/樓層</th>
+                <th class="px-4 py-3 font-semibold">類型</th>
+                <th class="px-4 py-3 font-semibold">簽到狀態</th>
+                <th class="px-4 py-3 font-semibold text-right">操作</th>
+              </tr>
+            </thead>
+            <tbody id="roster-table-body" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+        <h3 class="text-xs font-bold text-slate-500 uppercase tracking-wider mb-3">當日臨時任務與點名 (Adhoc Tasks)</h3>
+        <div id="adhoc-tasks-container" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+      </div>
+    </div>
+
+    <!-- TAB 2: SPECIAL DUTY 點名與更表匯入 -->
+    <div id="sec-special-duty" class="hidden space-y-6">
+      <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 flex flex-wrap justify-between items-center gap-4">
+        <div class="flex flex-wrap items-center gap-4">
+          <div>
+            <label class="block text-xs font-bold text-slate-500 mb-1">選擇活動更表 (Special Duty Event)</label>
+            <select id="sd-event-select" onchange="onSpecialDutyEventChange()" class="bg-slate-50 border border-slate-300 text-slate-900 text-sm rounded-lg p-2 min-w-[220px] focus:ring-indigo-500">
+              <option value="">-- 尚無活動更表 --</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-500 mb-1">篩選時段 (Shift)</label>
+            <select id="sd-shift-filter" onchange="renderSpecialDutyTable()" class="bg-slate-50 border border-slate-300 text-slate-900 text-sm rounded-lg p-2 min-w-[160px] focus:ring-indigo-500">
+              <option value="ALL">顯示所有時段</option>
+            </select>
+          </div>
+          <div class="text-xs text-slate-500 mt-5" id="sd-event-meta"></div>
+        </div>
+
+        <div class="tab-leader-only flex flex-wrap items-center gap-2">
+          <button onclick="openImportSpecialDutyModal()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-medium py-2 px-3 rounded-lg text-xs shadow flex items-center space-x-1.5">
+            <i class="fa-solid fa-file-import"></i>
+            <span>建立 / 匯入 Special Duty 更表</span>
+          </button>
+          <button id="btn-delete-sd-event" onclick="deleteCurrentSpecialDutyEvent()" class="hidden bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 font-medium py-2 px-3 rounded-lg text-xs flex items-center space-x-1">
+            <i class="fa-solid fa-trash-can"></i>
+            <span>刪除此更表</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-sm">
+            <thead class="bg-slate-50 text-slate-500 border-b border-slate-200 text-xs">
+              <tr>
+                <th class="px-4 py-3 font-semibold">時段 (Shift)</th>
+                <th class="px-4 py-3 font-semibold">開始時間</th>
+                <th class="px-4 py-3 font-semibold">崗位 / 地點</th>
+                <th class="px-4 py-3 font-semibold">成員姓名</th>
+                <th class="px-4 py-3 font-semibold">Team</th>
+                <th class="px-4 py-3 font-semibold">簽到狀態</th>
+                <th class="px-4 py-3 font-semibold text-right">操作</th>
+              </tr>
+            </thead>
+            <tbody id="sd-table-body" class="divide-y divide-slate-100">
+              <tr><td colspan="7" class="px-4 py-8 text-center text-slate-400">請先選擇或匯入 Special Duty 更表</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 3: 循環排更 -->
+    <div id="sec-cycle-plan" class="hidden space-y-6">
+      <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200 flex flex-wrap gap-4 items-center justify-between">
+        <div class="flex flex-wrap items-center gap-4">
+          <div>
+            <label class="block text-xs font-bold text-slate-500 mb-1">Cycle 週期 (1-24)</label>
+            <select id="plan-cycle-select" onchange="loadCyclePlan()" class="bg-slate-50 border border-slate-300 text-slate-900 text-sm rounded-lg p-2"></select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-500 mb-1">Cycle Day</label>
+            <select id="plan-day-select" onchange="loadCyclePlan()" class="bg-slate-50 border border-slate-300 text-slate-900 text-sm rounded-lg p-2">
+              <option value="Day 1">Day 1</option>
+              <option value="Day 2">Day 2</option>
+              <option value="Day 3">Day 3</option>
+              <option value="Day 4">Day 4</option>
+              <option value="Day 5">Day 5</option>
+              <option value="Day 6">Day 6</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-500 mb-1">篩選隊伍 (Team)</label>
+            <select id="plan-team-filter" onchange="loadCyclePlan()" class="bg-slate-50 border border-slate-300 text-slate-900 text-sm rounded-lg p-2">
+              <option value="ALL">顯示所有 Team</option>
+            </select>
+          </div>
+        </div>
+        <button id="btn-save-cycle-plan" onclick="saveCyclePlan()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2 px-4 rounded-lg text-sm shadow transition flex items-center space-x-2 disabled:opacity-50">
+          <i class="fa-solid fa-floppy-disk"></i>
+          <span class="btn-text">儲存循環排更預設值</span>
+        </button>
+      </div>
+
+      <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-sm">
+            <thead class="bg-slate-50 text-slate-500 border-b border-slate-200 text-xs">
+              <tr>
+                <th class="px-4 py-3 font-semibold">成員姓名</th>
+                <th class="px-4 py-3 font-semibold">隊伍 (Team)</th>
+                <th class="px-4 py-3 font-semibold">預設負責樓層/崗位</th>
+              </tr>
+            </thead>
+            <tbody id="cycle-plan-table-body" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 4: 數據統計 -->
+    <div id="sec-analytics" class="hidden space-y-6">
+      <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="p-4 border-b border-slate-200 flex justify-between items-center">
+          <h2 class="font-bold text-slate-800 text-base">團隊考勤數據分析 (本學年)</h2>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-sm">
+            <thead class="bg-slate-50 text-slate-500 border-b border-slate-200 text-xs">
+              <tr>
+                <th class="px-4 py-3 font-semibold">成員姓名</th>
+                <th class="px-4 py-3 font-semibold">Team</th>
+                <th class="px-4 py-3 font-semibold">本月遲到</th>
+                <th class="px-4 py-3 font-semibold">本月缺席</th>
+                <th class="px-4 py-3 font-semibold">本學年遲到</th>
+                <th class="px-4 py-3 font-semibold">本學年缺席</th>
+              </tr>
+            </thead>
+            <tbody id="analytics-table-body" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- 底部浮動提示 -->
+  <div id="save-status" class="hidden fixed bottom-5 right-5 bg-slate-900 text-white text-xs px-4 py-2.5 rounded-lg shadow-lg z-50">
+    已儲存
+  </div>
+
+  <!-- 連線錯誤重試 MODAL -->
+  <div id="modal-network-error" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-xl shadow-2xl max-w-sm w-full p-6 text-center space-y-4">
+      <div class="w-12 h-12 bg-rose-100 text-rose-600 rounded-full flex items-center justify-center mx-auto text-xl">
+        <i class="fa-solid fa-triangle-exclamation"></i>
+      </div>
+      <div>
+        <h3 class="text-base font-bold text-slate-800 mb-1">資料同步異常</h3>
+        <p class="text-xs text-slate-500" id="network-error-msg">無法存取 GitHub 倉庫，請檢查網路或 Token 權限。</p>
+      </div>
+      <button onclick="retryLastOperation()" class="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-lg shadow transition flex items-center justify-center space-x-2">
+        <i class="fa-solid fa-rotate-right"></i>
+        <span>重試操作</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- MODAL: 匯入 SPECIAL DUTY 更表 -->
+  <div id="modal-import-sd" class="hidden fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white rounded-xl shadow-2xl max-w-2xl w-full p-6 space-y-4 my-8">
+      <div class="flex justify-between items-center border-b pb-3">
+        <h3 class="text-base font-bold text-slate-800">建立 / 匯入 Special Duty 點名更表</h3>
+        <button onclick="closeModal('modal-import-sd')" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark text-lg"></i></button>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+        <div>
+          <label class="block font-bold text-slate-600 mb-1">活動名稱 *</label>
+          <input type="text" id="sd-import-title" placeholder="例如：2026 陸運會 Day 1" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-indigo-500">
+        </div>
+        <div>
+          <label class="block font-bold text-slate-600 mb-1">活動日期 *</label>
+          <input type="date" id="sd-import-date" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-indigo-500">
+        </div>
+      </div>
+
+      <div class="bg-slate-50 p-3 rounded-lg border border-slate-200 text-xs space-y-2">
+        <div class="flex justify-between items-center">
+          <span class="font-bold text-slate-700">方式一：上傳 CSV 檔案</span>
+          <button onclick="downloadSpecialDutyTemplate()" class="text-indigo-600 hover:underline font-semibold">
+            <i class="fa-solid fa-download mr-1"></i>下載 CSV 範本
+          </button>
+        </div>
+        <input type="file" id="sd-csv-file" accept=".csv" onchange="handleCSVUpload(event)" class="block w-full text-xs text-slate-500 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100">
+      </div>
+
+      <div class="text-xs space-y-1.5">
+        <div class="flex justify-between items-center">
+          <label class="font-bold text-slate-700">方式二：直接從 Excel / Google Sheets 複製貼上表格</label>
+          <span class="text-[11px] text-slate-400">欄位順序：時段名稱 | 開始時間(HH:MM) | 崗位 | 成員姓名或Email</span>
+        </div>
+        <textarea id="sd-paste-area" oninput="parseSpecialDutyRawText()" rows="6" placeholder="範例（可直接由 Excel 複製貼上，Tab 或逗號分隔皆可）：&#10;上午更&#9;08:00&#9;正門接待&#9;李小美&#10;上午更&#9;08:00&#9;操場巡邏&#9;member1@school.edu.hk&#10;下午更&#9;13:30&#9;看台A區&#9;張志強" class="w-full border border-slate-300 rounded-lg p-3 font-mono text-xs focus:ring-indigo-500"></textarea>
+      </div>
+
+      <!-- 即時預覽解析結果 -->
+      <div class="space-y-1">
+        <div class="flex justify-between items-center text-xs">
+          <span class="font-bold text-slate-700">匯入預覽 (<span id="sd-preview-count">0</span> 筆資料)</span>
+          <span id="sd-preview-warning" class="text-amber-600 font-semibold"></span>
+        </div>
+        <div class="max-h-40 overflow-y-auto border border-slate-200 rounded-lg">
+          <table class="w-full text-left text-xs">
+            <thead class="bg-slate-100 text-slate-600 sticky top-0">
+              <tr>
+                <th class="px-3 py-1.5">時段 (Shift)</th>
+                <th class="px-3 py-1.5">開始時間</th>
+                <th class="px-3 py-1.5">崗位</th>
+                <th class="px-3 py-1.5">配對成員</th>
+              </tr>
+            </thead>
+            <tbody id="sd-preview-tbody" class="divide-y divide-slate-100">
+              <tr><td colspan="4" class="px-3 py-4 text-center text-slate-400">尚未貼上或上傳資料</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="flex justify-end space-x-2 pt-2 border-t">
+        <button onclick="closeModal('modal-import-sd')" class="px-4 py-2 bg-slate-100 text-slate-600 text-xs font-bold rounded-lg">取消</button>
+        <button id="btn-submit-sd-import" onclick="submitSpecialDutyImport()" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-lg flex items-center space-x-1">
+          <span class="btn-text">確認匯入更表</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: 安排代更 -->
+  <div id="modal-cover" class="hidden fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-xl shadow-xl max-w-md w-full p-6 space-y-4">
+      <h3 class="text-base font-bold text-slate-800 border-b pb-2">安排代更人員</h3>
+      <input type="hidden" id="cover-original-email">
+      <div>
+        <label class="block text-xs font-bold text-slate-500 mb-1">原當值隊員</label>
+        <input type="text" id="cover-original-name" disabled class="w-full bg-slate-100 border border-slate-300 rounded px-3 py-2 text-sm text-slate-600 font-bold">
+      </div>
+      <div>
+        <label class="block text-xs font-bold text-slate-500 mb-1">搜尋替代人員 (姓名或 Team)</label>
+        <div class="relative mb-2">
+          <input type="text" id="cover-user-search" oninput="filterCoverUserOptions()" placeholder="輸入姓名或 Team 關鍵字..." class="w-full border border-slate-300 rounded px-3 py-1.5 text-xs focus:ring-indigo-50 pl-8">
+          <i class="fa-solid fa-magnifying-glass absolute left-2.5 top-2.5 text-slate-400 text-xs"></i>
+        </div>
+        <label class="block text-xs font-bold text-slate-500 mb-1">替代人員 (Cover Member)</label>
+        <select id="cover-new-user-select" class="w-full border border-slate-300 rounded px-3 py-2 text-sm focus:ring-indigo-500"></select>
+      </div>
+      <div>
+        <label class="block text-xs font-bold text-slate-500 mb-1">指派崗位/樓層</label>
+        <select id="cover-floor-select" class="w-full border border-slate-300 rounded px-3 py-2 text-sm focus:ring-indigo-500">
+          <option value="巡邏">巡邏</option>
+          <option value="G">G</option>
+          <option value="2">2</option>
+          <option value="3">3</option>
+          <option value="4">4</option>
+          <option value="5">5</option>
+        </select>
+      </div>
+      <div class="flex justify-end space-x-2 pt-2">
+        <button onclick="closeModal('modal-cover')" class="px-4 py-2 bg-slate-100 text-slate-600 text-xs font-bold rounded-lg">取消</button>
+        <button id="btn-submit-cover" onclick="submitShiftCover()" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-lg flex items-center space-x-1">
+          <span class="btn-text">確認換更</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: 覆寫簽到狀態 (同時支援 Regular 與 Special Duty) -->
+  <div id="modal-override" class="hidden fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-xl shadow-xl max-w-md w-full p-6 space-y-4">
+      <h3 class="text-base font-bold text-slate-800 border-b pb-2">覆寫簽到狀態 / 自訂補交時間</h3>
+      <input type="hidden" id="override-member-email">
+      <input type="hidden" id="override-duty-team">
+      <input type="hidden" id="override-assigned-floor">
+      <input type="hidden" id="override-task-type" value="Regular">
+      <input type="hidden" id="override-slot-name">
+      <input type="hidden" id="override-target-date">
+      <input type="hidden" id="override-start-time">
+      <div>
+        <label class="block text-xs font-bold text-slate-500 mb-1">隊員姓名</label>
+        <input type="text" id="override-member-name" disabled class="w-full bg-slate-100 border border-slate-300 rounded px-3 py-2 text-sm text-slate-600 font-bold">
+      </div>
+      <div>
+        <label class="block text-xs font-bold text-slate-500 mb-1">自訂點名/補交時間</label>
+        <input type="time" id="override-time-input" oninput="autoDetectOverrideStatus()" onchange="autoDetectOverrideStatus()" class="w-full border border-slate-300 rounded px-3 py-2 text-sm focus:ring-indigo-500">
+      </div>
+      <div>
+        <label class="block text-xs font-bold text-slate-500 mb-1">狀態</label>
+        <select id="override-status-select" class="w-full border border-slate-300 rounded px-3 py-2 text-sm focus:ring-indigo-500">
+          <option value="Present">Present (準時出席)</option>
+          <option value="Late">Late (遲到)</option>
+          <option value="Absent">Absent (缺席)</option>
+        </select>
+      </div>
+      <div>
+        <label class="block text-xs font-bold text-slate-500 mb-1">覆寫原因備註</label>
+        <input type="text" id="override-reason-input" placeholder="事假、公假或手動補簽" class="w-full border border-slate-300 rounded px-3 py-2 text-sm focus:ring-indigo-500">
+      </div>
+      <div class="flex justify-end space-x-2 pt-2">
+        <button onclick="closeModal('modal-override')" class="px-4 py-2 bg-slate-100 text-slate-600 text-xs font-bold rounded-lg">取消</button>
+        <button id="btn-submit-override" onclick="submitOverride()" class="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold rounded-lg flex items-center space-x-1">
+          <span class="btn-text">確認覆寫</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: 新增臨時任務 -->
+  <div id="modal-adhoc" class="hidden fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-xl shadow-xl max-w-md w-full p-6 space-y-4">
+      <h3 class="text-base font-bold text-slate-800 border-b pb-2">發布臨時任務</h3>
+      <div>
+        <label class="block text-xs font-bold text-slate-500 mb-1">任務名稱/說明</label>
+        <input type="text" id="adhoc-name-input" placeholder="特別巡樓/支援活動" class="w-full border border-slate-300 rounded px-3 py-2 text-sm focus:ring-indigo-500">
+      </div>
+      <div>
+        <label class="block text-xs font-bold text-slate-500 mb-1">任務時間範圍</label>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <span class="text-[10px] text-slate-400">開始時間</span>
+            <input type="time" id="adhoc-start-time" class="w-full border border-slate-300 rounded px-2 py-1.5 text-sm focus:ring-indigo-500">
+          </div>
+          <div>
+            <span class="text-[10px] text-slate-400">結束時間</span>
+            <input type="time" id="adhoc-end-time" class="w-full border border-slate-300 rounded px-2 py-1.5 text-sm focus:ring-indigo-500">
+          </div>
+        </div>
+      </div>
+      <div>
+        <label class="block text-xs font-bold text-slate-500 mb-1">指派指定負責人 (按住 Ctrl / Cmd 可複選)</label>
+        <select id="adhoc-users-select" multiple class="w-full border border-slate-300 rounded px-3 py-2 text-sm h-32 focus:ring-indigo-500"></select>
+      </div>
+      <div class="flex justify-end space-x-2 pt-2">
+        <button onclick="closeModal('modal-adhoc')" class="px-4 py-2 bg-slate-100 text-slate-600 text-xs font-bold rounded-lg">取消</button>
+        <button id="btn-submit-adhoc" onclick="submitAdhocTask()" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-lg flex items-center space-x-1">
+          <span class="btn-text">發布任務</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ==========================================
+    // GITHUB PRIVATE REPO STORAGE ENGINE
+    // ==========================================
+    const STORAGE_KEY = 'PREFECT_GH_AUTH_V1';
+    let AUTH = { owner: '', repo: '', email: '', token: '' };
+    const FILE_SHAS = {}; // 紀錄各 JSON 檔案的最新 SHA 防止衝突
+
+    let STATE = {
+      currentUser: null,
+      today: '',
+      calendar: null,
+      allCalendar: [],
+      timetable: [],
+      allUsers: [],
+      userMap: {},
+      allDailyRoster: [],
+      currentDailyRoster: [],
+      allAttendanceLogs: [],
+      currentAttendanceLogs: [],
+      allAdhocTasks: [],
+      adhocTasks: [],
+      cyclePlans: [],
+      specialDuties: [],
+      parsedSDPreview: [],
+      nextSchoolDay: null
+    };
+
+    const FLOOR_OPTIONS = ['巡邏', 'G', '2', '3', '4', '5'];
+    let lastFailedCallAction = null;
+
+    // UTF-8 Base64 編解碼 (支援中文)
+    function encodeBase64UTF8(str) {
+      return btoa(unescape(encodeURIComponent(str)));
+    }
+    function decodeBase64UTF8(b64) {
+      return decodeURIComponent(escape(atob(b64.replace(/\n/g, ''))));
+    }
+
+    // 讀取 GitHub Private Repo 內的 JSON
+    async function ghReadJSON(path, fallbackValue = []) {
+      const url = `https://api.github.com/repos/${AUTH.owner}/${AUTH.repo}/contents/${path}?t=${Date.now()}`;
+      const res = await fetch(url, {
+        headers: {
+          'Authorization': `Bearer ${AUTH.token}`,
+          'Accept': 'application/vnd.github.v3+json'
+        }
+      });
+      if (res.status === 404) {
+        FILE_SHAS[path] = null;
+        return fallbackValue;
+      }
+      if (!res.ok) {
+        throw new Error(`GitHub 讀取失敗 (${res.status}): 請檢查倉庫名稱或 Token 權限`);
+      }
+      const data = await res.json();
+      FILE_SHAS[path] = data.sha;
+      const contentStr = decodeBase64UTF8(data.content);
+      return JSON.parse(contentStr);
+    }
+
+    // 寫入 GitHub Private Repo 內的 JSON (內建 409 衝突自動重試合併)
+    async function ghWriteJSON(path, mutateFn, commitMsg, maxRetries = 4) {
+      for (let attempt = 0; attempt < maxRetries; attempt++) {
+        // 每次寫入前確保取得最新資料與最新 SHA，避免多人同時修改覆蓋彼此資料
+        const latestData = await ghReadJSON(path, []);
+        const updatedData = mutateFn(latestData);
+
+        const url = `https://api.github.com/repos/${AUTH.owner}/${AUTH.repo}/contents/${path}`;
+        const body = {
+          message: commitMsg || `Update ${path} by ${AUTH.email}`,
+          content: encodeBase64UTF8(JSON.stringify(updatedData, null, 2))
+        };
+        if (FILE_SHAS[path]) {
+          body.sha = FILE_SHAS[path];
+        }
+
+        const res = await fetch(url, {
+          method: 'PUT',
+          headers: {
+            'Authorization': `Bearer ${AUTH.token}`,
+            'Accept': 'application/vnd.github.v3+json',
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify(body)
+        });
+
+        if (res.ok) {
+          const result = await res.json();
+          FILE_SHAS[path] = result.content.sha;
+          return updatedData;
+        }
+
+        if (res.status === 409) {
+          // 發生併發衝突，等待隨機毫秒後重試
+          await new Promise(r => setTimeout(r, 300 + Math.random() * 400));
+          continue;
+        }
+        if (res.status === 403 || res.status === 404) {
+          throw new Error('寫入權限不足：請確認你使用的是具備 Write 權限的 Leader Token。');
+        }
+        throw new Error(`GitHub 寫入失敗 (${res.status})`);
+      }
+      throw new Error('多人同時操作衝突，請點擊重試。');
+    }
+
+    // ==========================================
+    // 登入與登出控制
+    // ==========================================
+    window.addEventListener('DOMContentLoaded', () => {
+      initCycleDropdown();
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        try {
+          const parsed = JSON.parse(saved);
+          if (parsed.owner && parsed.repo && parsed.email && parsed.token) {
+            AUTH = parsed;
+            document.getElementById('login-owner').value = AUTH.owner;
+            document.getElementById('login-repo').value = AUTH.repo;
+            document.getElementById('login-email').value = AUTH.email;
+            document.getElementById('login-token').value = AUTH.token;
+            loadInitialData(true);
+            return;
+          }
+        } catch (e) {}
+      }
+    });
+
+    async function handleLogin() {
+      const owner = document.getElementById('login-owner').value.trim();
+      const repo = document.getElementById('login-repo').value.trim();
+      const email = document.getElementById('login-email').value.trim().toLowerCase();
+      const token = document.getElementById('login-token').value.trim();
+      const remember = document.getElementById('login-remember').checked;
+
+      const errBox = document.getElementById('login-error-box');
+      errBox.classList.add('hidden');
+
+      if (!owner || !repo || !email || !token) {
+        errBox.textContent = '請完整填寫 GitHub 帳號、倉庫名稱、Email 與 Token。';
+        errBox.classList.remove('hidden');
+        return;
+      }
+
+      AUTH = { owner, repo, email, token };
+      setButtonLoading('btn-login', true, '驗證中...');
+
+      try {
+        await loadInitialData(false);
+        if (remember) {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(AUTH));
+        } else {
+          localStorage.removeItem(STORAGE_KEY);
+        }
+        setButtonLoading('btn-login', false);
+      } catch (err) {
+        setButtonLoading('btn-login', false);
+        errBox.textContent = err.message || '驗證失敗，請檢查憑證是否正確。';
+        errBox.classList.remove('hidden');
+      }
+    }
+
+    function handleLogout() {
+      localStorage.removeItem(STORAGE_KEY);
+      AUTH = { owner: '', repo: '', email: '', token: '' };
+      document.getElementById('app-container').classList.add('hidden');
+      document.getElementById('login-screen').classList.remove('hidden');
+    }
+
+    // ==========================================
+    // 批量同步引擎 (取消 15 秒輪詢，改為即時防抖批量推送)
+    // ==========================================
+    class AttendanceSyncEngine {
+      constructor() {
+        this.queue = [];
+        this.debounceTimer = null;
+        this.isSyncing = false;
+      }
+
+      enqueue(actionType, payload, rollbackFn) {
+        this.queue.push({ actionType, payload, rollbackFn });
+        setSyncStatus(true, '等待同步中...');
+        this.scheduleSync();
+      }
+
+      scheduleSync() {
+        clearTimeout(this.debounceTimer);
+        if (this.queue.length >= 5) {
+          this.flushQueue();
+        } else {
+          this.debounceTimer = setTimeout(() => this.flushQueue(), 800);
+        }
+      }
+
+      async flushQueue() {
+        if (this.isSyncing || this.queue.length === 0) return;
+        this.isSyncing = true;
+        setSyncStatus(true, '寫入 GitHub 中...');
+
+        const currentBatch = [...this.queue];
+        this.queue = [];
+
+        try {
+          const floorActions = currentBatch.filter(i => i.actionType === 'updateFloor');
+          const checkinActions = currentBatch.filter(i => i.actionType === 'processCheckIn');
+
+          // 1. 處理樓層更新
+          if (floorActions.length > 0) {
+            const updatedRoster = await ghWriteJSON('data/daily_roster.json', (rosterList) => {
+              const nowStr = new Date().toISOString();
+              floorActions.forEach(item => {
+                const p = item.payload;
+                const slotsToUpdate = (p.cascadeAll && p.targetSlot === 'Slot 1')
+                  ? ['Slot 1', 'Slot 2', 'Slot 3', 'Slot 4']
+                  : [p.targetSlot];
+                rosterList.forEach(r => {
+                  if (r.date === STATE.today && (r.memberEmail ?? '').toLowerCase() === p.memberEmail.toLowerCase() && slotsToUpdate.includes(r.slotName)) {
+                    r.assignedFloor = p.newFloor;
+                    r.updatedByEmail = STATE.currentUser.email;
+                    r.updatedByName = STATE.currentUser.name;
+                    r.lastUpdatedAt = nowStr;
+                  }
+                });
+              });
+              return rosterList;
+            }, `Update assigned floors (${STATE.today})`);
+            STATE.allDailyRoster = updatedRoster;
+            STATE.currentDailyRoster = updatedRoster.filter(r => r.date === STATE.today);
+          }
+
+          // 2. 處理點名紀錄寫入 (含 Regular, Adhoc, SpecialDuty)
+          if (checkinActions.length > 0) {
+            const updatedLogs = await ghWriteJSON('data/attendance_logs.json', (logsList) => {
+              checkinActions.forEach(item => {
+                const p = item.payload;
+                const targetDate = p.date || STATE.today;
+                const targetType = p.taskType || 'Regular';
+                const idx = logsList.findIndex(l =>
+                  l.date === targetDate &&
+                  (l.slotName ?? '').toLowerCase() === (p.slotName ?? '').toLowerCase() &&
+                  (l.memberEmail ?? '').toLowerCase() === (p.memberEmail ?? '').toLowerCase() &&
+                  l.taskType === targetType &&
+                  (l.eventId || '') === (p.eventId || '')
+                );
+
+                const record = {
+                  logId: idx !== -1 ? logsList[idx].logId : 'LOG-' + Math.random().toString(36).substring(2, 10).toUpperCase(),
+                  date: targetDate,
+                  slotName: p.slotName,
+                  memberEmail: p.memberEmail,
+                  dutyTeam: p.dutyTeam,
+                  assignedFloor: String(p.assignedFloor),
+                  taskType: targetType,
+                  eventId: p.eventId || '',
+                  rawCheckInTime: p.rawCheckInTime,
+                  status: p.status,
+                  isOverridden: false,
+                  operatorEmail: STATE.currentUser.email,
+                  operatorName: STATE.currentUser.name,
+                  overrideReason: p.overrideReason || ''
+                };
+
+                if (idx !== -1) logsList[idx] = record;
+                else logsList.push(record);
+              });
+              return logsList;
+            }, `Batch check-in (${checkinActions.length} records)`);
+
+            STATE.allAttendanceLogs = updatedLogs;
+            STATE.currentAttendanceLogs = updatedLogs.filter(l => l.date === STATE.today);
+          }
+
+          this.isSyncing = false;
+          setSyncStatus(false, '已同步');
+          showSaveStatus('變更已儲存至 GitHub');
+          if (this.queue.length > 0) this.scheduleSync();
+        } catch (err) {
+          this.isSyncing = false;
+          setSyncStatus(false, '同步失敗');
+          console.error('Batch Sync Error:', err);
+          currentBatch.forEach(item => { if (item.rollbackFn) item.rollbackFn(); });
+          renderCheckinTable();
+          renderSpecialDutyTable();
+          showNetworkErrorModal(err.message || '簽到寫入失敗，請檢查連線或 Token 權限。', () => this.flushQueue());
+        }
+      }
+    }
+
+    const syncEngine = new AttendanceSyncEngine();
+
+    // ==========================================
+    // 核心資料讀取與商業邏輯 (原 Code.gs 移植)
+    // ==========================================
+    function getTodayStr() {
+      const now = new Date();
+      return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    }
+
+    function getTeamByCycleDay(cycleDayStr) {
+      const mapping = {
+        'day 1': 'Team A', 'day 2': 'Team B', 'day 3': 'Team C',
+        'day 4': 'Team D', 'day 5': 'Team E', 'day 6': 'Team F'
+      };
+      return mapping[String(cycleDayStr ?? '').trim().toLowerCase()] || 'ALL';
+    }
+
+    function getEffectiveCycleRosterPlan(cyclePlans, cycleNum, cycleDay, teamFilter) {
+      const targetDay = String(cycleDay ?? '').trim().toLowerCase();
+      const startCycle = Number(cycleNum);
+
+      for (let c = startCycle; c >= 1; c--) {
+        const matched = cyclePlans.filter(p => {
+          const sameCycle = Number(p.cycleNum) === c;
+          const sameDay = String(p.cycleDay ?? '').trim().toLowerCase() === targetDay;
+          const sameTeam = (!teamFilter || teamFilter === 'ALL' || String(p.dutyTeam ?? '').toLowerCase() === teamFilter.toLowerCase());
+          return sameCycle && sameDay && sameTeam;
+        });
+        if (matched.length > 0) return matched;
+      }
+      return [];
+    }
+
+    async function loadInitialData(isAutoLogin) {
+      const overlay = document.getElementById('loading-overlay');
+      if (isAutoLogin && overlay) overlay.classList.remove('hidden');
+
+      try {
+        // 並行讀取所有 JSON 檔案 (速度快、無卡頓)
+        const [users, calendarList, timetable, cyclePlans, dailyRoster, attendanceLogs, adhocTasks, specialDuties] = await Promise.all([
+          ghReadJSON('data/users.json', []),
+          ghReadJSON('data/calendar.json', []),
+          ghReadJSON('data/timetable.json', []),
+          ghReadJSON('data/cycle_plan.json', []),
+          ghReadJSON('data/daily_roster.json', []),
+          ghReadJSON('data/attendance_logs.json', []),
+          ghReadJSON('data/adhoc_tasks.json', []),
+          ghReadJSON('data/special_duties.json', [])
+        ]);
+
+        const user = users.find(u => (u.email ?? '').trim().toLowerCase() === AUTH.email);
+        if (!user) {
+          throw new Error('驗證拒絕：你的 Email 不在私人倉庫的白名單 (users.json) 內。');
+        }
+
+        const todayStr = getTodayStr();
+        const todayCal = calendarList.find(c => c.date === todayStr) || null;
+
+        // 自動生成今日排班表 (若今日尚未生成且今日有校曆設定)
+        let finalDailyRoster = dailyRoster;
+        let todayRoster = dailyRoster.filter(r => r.date === todayStr);
+
+        if (todayRoster.length === 0 && todayCal && (user.role === 'Admin' || user.role === 'Leader')) {
+          const expectedTeam = getTeamByCycleDay(todayCal.cycleDay);
+          const effectivePlan = getEffectiveCycleRosterPlan(cyclePlans, todayCal.cycleNum, todayCal.cycleDay, expectedTeam);
+          if (effectivePlan.length > 0) {
+            const slots = ['Slot 1', 'Slot 2', 'Slot 3', 'Slot 4'];
+            const nowStr = new Date().toISOString();
+            const newRows = [];
+            effectivePlan.forEach(p => {
+              slots.forEach(slot => {
+                newRows.push({
+                  date: todayStr,
+                  dutyTeam: p.dutyTeam,
+                  slotName: slot,
+                  memberEmail: p.memberEmail,
+                  assignedFloor: p.defaultFloor,
+                  isShiftCover: false,
+                  originalMemberEmail: p.memberEmail,
+                  updatedByEmail: user.email,
+                  updatedByName: user.name,
+                  lastUpdatedAt: nowStr
+                });
+              });
+            });
+            try {
+              finalDailyRoster = await ghWriteJSON('data/daily_roster.json', (list) => {
+                if (list.some(r => r.date === todayStr)) return list;
+                return [...list, ...newRows];
+              }, `Auto-generate daily roster for ${todayStr}`);
+              todayRoster = finalDailyRoster.filter(r => r.date === todayStr);
+            } catch (writeErr) {
+              console.warn('唯讀權限略過自動建立今日排更:', writeErr);
+            }
+          }
+        }
+
+        // 尋找下一個上課日
+        const currentHour = new Date().getHours();
+        const needAfter = currentHour >= 15;
+        let nextSchoolDay = null;
+        for (const row of calendarList) {
+          const isAfter = needAfter ? (row.date > todayStr) : (row.date >= todayStr);
+          if (isAfter && row.cycleDay && !row.cycleDay.includes('假') && !row.cycleDay.includes('停課') && !row.cycleDay.includes('休')) {
+            nextSchoolDay = {
+              date: row.date,
+              cycleNum: row.cycleNum,
+              cycleDay: row.cycleDay,
+              suggestedTeam: getTeamByCycleDay(row.cycleDay)
+            };
+            break;
+          }
+        }
+
+        STATE.currentUser = user;
+        STATE.today = todayStr;
+        STATE.allCalendar = calendarList;
+        STATE.calendar = todayCal;
+        STATE.timetable = timetable;
+        STATE.allUsers = users;
+        STATE.cyclePlans = cyclePlans;
+        STATE.allDailyRoster = finalDailyRoster;
+        STATE.currentDailyRoster = todayRoster;
+        STATE.allAttendanceLogs = attendanceLogs;
+        STATE.currentAttendanceLogs = attendanceLogs.filter(l => l.date === todayStr);
+        STATE.allAdhocTasks = adhocTasks;
+        STATE.adhocTasks = adhocTasks.filter(t => t.date === todayStr);
+        STATE.specialDuties = specialDuties;
+        STATE.nextSchoolDay = nextSchoolDay;
+
+        STATE.userMap = {};
+        users.forEach(u => {
+          STATE.userMap[(u.email ?? '').toLowerCase()] = u.name || u.email;
+        });
+
+        renderEntireApp();
+        document.getElementById('login-screen').classList.add('hidden');
+        document.getElementById('app-container').classList.remove('hidden');
+        if (overlay) overlay.classList.add('hidden');
+      } catch (err) {
+        if (overlay) overlay.classList.add('hidden');
+        if (isAutoLogin) {
+          document.getElementById('login-screen').classList.remove('hidden');
+          const errBox = document.getElementById('login-error-box');
+          errBox.textContent = err.message;
+          errBox.classList.remove('hidden');
+        } else {
+          throw err;
+        }
+      }
+    }
+
+    async function refreshSystemData() {
+      const overlay = document.getElementById('loading-overlay');
+      if (overlay) overlay.classList.remove('hidden');
+      setSyncStatus(true, '重新整理中...');
+      try {
+        await loadInitialData(false);
+        if (overlay) overlay.classList.add('hidden');
+        setSyncStatus(false, '已同步');
+        showSaveStatus('已從 GitHub 取得最新資料');
+      } catch (err) {
+        if (overlay) overlay.classList.add('hidden');
+        setSyncStatus(false, '重新整理失敗');
+        showNetworkErrorModal(err.message, refreshSystemData);
+      }
+    }
+
+    function renderEntireApp() {
+      document.getElementById('user-name').textContent = STATE.currentUser.name;
+      document.getElementById('user-role-team').textContent = `${STATE.currentUser.role} | ${STATE.currentUser.team}`;
+
+      const isMember = STATE.currentUser.role === 'Member';
+      document.querySelectorAll('.tab-leader-only').forEach(el => {
+        if (isMember) el.classList.add('hidden');
+        else el.classList.remove('hidden');
+      });
+
+      document.getElementById('info-date').textContent = STATE.calendar?.date || STATE.today;
+      document.getElementById('info-academic-year').textContent = STATE.calendar?.academicYear || '';
+      document.getElementById('info-cycle').textContent = STATE.calendar ? `Cycle ${STATE.calendar.cycleNum} (${STATE.calendar.cycleDay})` : '非上課日';
+      document.getElementById('info-schedule-type').textContent = STATE.calendar?.scheduleType || '--';
+
+      const expectedTeam = STATE.calendar?.cycleDay ? getTeamByCycleDay(STATE.calendar.cycleDay) : (STATE.currentDailyRoster[0]?.dutyTeam || '--');
+      document.getElementById('info-duty-team').textContent = expectedTeam;
+
+      populateUserDropdowns();
+      populateTeamFilterDropdown();
+      updateTimetableSlots();
+      onSlotChange();
+      populateSpecialDutyDropdown();
+
+      if (STATE.nextSchoolDay) {
+        const cycleSelect = document.getElementById('plan-cycle-select');
+        const daySelect = document.getElementById('plan-day-select');
+        const teamFilter = document.getElementById('plan-team-filter');
+        if (cycleSelect && STATE.nextSchoolDay.cycleNum) cycleSelect.value = STATE.nextSchoolDay.cycleNum;
+        if (daySelect && STATE.nextSchoolDay.cycleDay) daySelect.value = STATE.nextSchoolDay.cycleDay;
+        if (teamFilter && STATE.nextSchoolDay.suggestedTeam) teamFilter.value = STATE.nextSchoolDay.suggestedTeam;
+      }
+
+      setSyncStatus(false, '已同步');
+    }
+
+    // ==========================================
+    // SPECIAL DUTY 點名與匯入功能
+    // ==========================================
+    function populateSpecialDutyDropdown() {
+      const select = document.getElementById('sd-event-select');
+      const delBtn = document.getElementById('btn-delete-sd-event');
+      if (!select) return;
+
+      const prevVal = select.value;
+      select.innerHTML = '';
+
+      if (STATE.specialDuties.length === 0) {
+        select.innerHTML = '<option value="">-- 尚無 Special Duty 更表 --</option>';
+        if (delBtn) delBtn.classList.add('hidden');
+        renderSpecialDutyTable();
+        return;
+      }
+
+      // 依日期由新到舊排序
+      const sorted = [...STATE.specialDuties].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+      sorted.forEach(ev => {
+        const opt = document.createElement('option');
+        opt.value = ev.eventId;
+        opt.textContent = `${ev.date} | ${ev.title}`;
+        select.appendChild(opt);
+      });
+
+      if (prevVal && sorted.some(e => e.eventId === prevVal)) {
+        select.value = prevVal;
+      } else {
+        // 優先預設選取今日活動，否則選最新一筆
+        const todayEv = sorted.find(e => e.date === STATE.today);
+        select.value = todayEv ? todayEv.eventId : sorted[0].eventId;
+      }
+
+      const isLeader = STATE.currentUser && (STATE.currentUser.role === 'Admin' || STATE.currentUser.role === 'Leader');
+      if (delBtn) {
+        if (isLeader && select.value) delBtn.classList.remove('hidden');
+        else delBtn.classList.add('hidden');
+      }
+
+      onSpecialDutyEventChange();
+    }
+
+    function onSpecialDutyEventChange() {
+      const eventId = document.getElementById('sd-event-select').value;
+      const shiftFilter = document.getElementById('sd-shift-filter');
+      const metaEl = document.getElementById('sd-event-meta');
+      shiftFilter.innerHTML = '<option value="ALL">顯示所有時段</option>';
+
+      const ev = STATE.specialDuties.find(e => e.eventId === eventId);
+      if (!ev) {
+        if (metaEl) metaEl.textContent = '';
+        renderSpecialDutyTable();
+        return;
+      }
+
+      if (metaEl) metaEl.textContent = `日期: ${ev.date} ｜ 總人數: ${ev.entries.length} 人`;
+      const shifts = [...new Set(ev.entries.map(item => item.shiftName))].filter(Boolean);
+      shifts.forEach(s => {
+        const opt = document.createElement('option');
+        opt.value = s;
+        opt.textContent = s;
+        shiftFilter.appendChild(opt);
+      });
+
+      renderSpecialDutyTable();
+    }
+
+    function renderSpecialDutyTable() {
+      const tbody = document.getElementById('sd-table-body');
+      const eventId = document.getElementById('sd-event-select').value;
+      const shiftFilter = document.getElementById('sd-shift-filter').value;
+      if (!tbody) return;
+      tbody.innerHTML = '';
+
+      const ev = STATE.specialDuties.find(e => e.eventId === eventId);
+      if (!ev || !ev.entries || ev.entries.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="7" class="px-4 py-8 text-center text-slate-400">請先選擇或匯入 Special Duty 更表</td></tr>';
+        return;
+      }
+
+      const entries = shiftFilter === 'ALL'
+        ? ev.entries
+        : ev.entries.filter(item => item.shiftName === shiftFilter);
+
+      const isLeader = STATE.currentUser && (STATE.currentUser.role === 'Admin' || STATE.currentUser.role === 'Leader');
+
+      entries.forEach(entry => {
+        const log = STATE.allAttendanceLogs.find(l =>
+          l.taskType === 'SpecialDuty' &&
+          l.eventId === ev.eventId &&
+          (l.slotName ?? '').toLowerCase() === (entry.shiftName ?? '').toLowerCase() &&
+          (l.memberEmail ?? '').toLowerCase() === (entry.memberEmail ?? '').toLowerCase()
+        );
+
+        let statusBadge = `<span class="bg-slate-100 text-slate-500 text-xs px-2.5 py-1 rounded-full">未簽到</span>`;
+        if (log) {
+          if (log.status === 'Present') statusBadge = `<span class="bg-emerald-100 text-emerald-800 text-xs font-semibold px-2.5 py-1 rounded-full">Present (${log.rawCheckInTime || ''})</span>`;
+          if (log.status === 'Late') statusBadge = `<span class="bg-amber-100 text-amber-800 text-xs font-semibold px-2.5 py-1 rounded-full">Late (${log.rawCheckInTime || ''})</span>`;
+          if (log.status === 'Absent') statusBadge = `<span class="bg-rose-100 text-rose-800 text-xs font-semibold px-2.5 py-1 rounded-full">Absent</span>`;
+          if (log.isOverridden) statusBadge += ` <span class="text-[10px] bg-slate-200 text-slate-600 px-1 rounded" title="${log.overrideReason || ''}">已覆寫</span>`;
+        }
+
+        const userObj = STATE.allUsers.find(u => (u.email ?? '').toLowerCase() === (entry.memberEmail ?? '').toLowerCase());
+        const displayName = userObj ? userObj.name : (entry.memberName || entry.memberEmail);
+        const displayTeam = userObj ? userObj.team : (entry.dutyTeam || '--');
+
+        const safeEmail = String(entry.memberEmail ?? '').replace(/'/g, "\\'");
+        const safeName = String(displayName ?? '').replace(/'/g, "\\'");
+        const safeTeam = String(displayTeam ?? '').replace(/'/g, "\\'");
+        const safeShift = String(entry.shiftName ?? '').replace(/'/g, "\\'");
+        const safePost = String(entry.post ?? '').replace(/'/g, "\\'");
+        const safeStart = String(entry.startTime ?? '').replace(/'/g, "\\'");
+
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td class="px-4 py-3 font-semibold text-indigo-700">${entry.shiftName || ''}</td>
+          <td class="px-4 py-3 font-mono text-xs text-slate-600">${entry.startTime || '--:--'}</td>
+          <td class="px-4 py-3">${entry.post || '--'}</td>
+          <td class="px-4 py-3 font-medium text-slate-800">${displayName}</td>
+          <td class="px-4 py-3">${displayTeam}</td>
+          <td class="px-4 py-3">${statusBadge}</td>
+          <td class="px-4 py-3 text-right space-x-1">
+            ${isLeader ? `
+              <button onclick="handleSpecialDutyCheckIn('${ev.eventId}', '${ev.date}', '${safeShift}', '${safeStart}', '${safeEmail}', '${safeTeam}', '${safePost}')" class="bg-emerald-500 hover:bg-emerald-600 text-white text-xs px-2.5 py-1 rounded shadow">簽到</button>
+              <button onclick="openSpecialDutyOverrideModal('${ev.eventId}', '${ev.date}', '${safeShift}', '${safeStart}', '${safeName}', '${safeEmail}', '${safeTeam}', '${safePost}')" class="bg-amber-50 hover:bg-amber-100 text-amber-700 text-xs px-2 py-1 rounded">補交/覆寫</button>
+            ` : '--'}
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function calculateStatusByStartTime(startTimeStr, checkInTimeStr) {
+      if (!startTimeStr || !checkInTimeStr) return 'Present';
+      const [startH, startM] = startTimeStr.split(':').map(Number);
+      const [checkH, checkM] = checkInTimeStr.split(':').map(Number);
+      if (isNaN(startH) || isNaN(startM) || isNaN(checkH) || isNaN(checkM)) return 'Present';
+      const deltaMins = (checkH * 60 + checkM) - (startH * 60 + startM);
+      if (deltaMins <= 5) return 'Present';
+      if (deltaMins <= 8) return 'Late';
+      return 'Absent';
+    }
+
+    function handleSpecialDutyCheckIn(eventId, eventDate, shiftName, startTime, email, team, post) {
+      const now = new Date();
+      const rawCheckInTime = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+      const calcStatus = calculateStatusByStartTime(startTime, rawCheckInTime);
+
+      const idx = STATE.allAttendanceLogs.findIndex(l =>
+        l.taskType === 'SpecialDuty' &&
+        l.eventId === eventId &&
+        (l.slotName ?? '').toLowerCase() === shiftName.toLowerCase() &&
+        (l.memberEmail ?? '').toLowerCase() === email.toLowerCase()
+      );
+      const oldBackup = idx !== -1 ? { ...STATE.allAttendanceLogs[idx] } : null;
+
+      const newLog = {
+        logId: oldBackup ? oldBackup.logId : 'TEMP-' + Date.now(),
+        date: eventDate,
+        slotName: shiftName,
+        memberEmail: email,
+        dutyTeam: team,
+        assignedFloor: post,
+        taskType: 'SpecialDuty',
+        eventId: eventId,
+        rawCheckInTime: rawCheckInTime,
+        status: calcStatus,
+        isOverridden: false,
+        operatorEmail: STATE.currentUser.email,
+        operatorName: STATE.currentUser.name,
+        overrideReason: ''
+      };
+
+      if (idx !== -1) STATE.allAttendanceLogs[idx] = newLog;
+      else STATE.allAttendanceLogs.push(newLog);
+
+      renderSpecialDutyTable();
+
+      syncEngine.enqueue('processCheckIn', {
+        date: eventDate,
+        slotName: shiftName,
+        memberEmail: email,
+        dutyTeam: team,
+        assignedFloor: post,
+        taskType: 'SpecialDuty',
+        eventId: eventId,
+        rawCheckInTime: rawCheckInTime,
+        status: calcStatus
+      }, () => {
+        if (oldBackup && idx !== -1) STATE.allAttendanceLogs[idx] = oldBackup;
+        else STATE.allAttendanceLogs = STATE.allAttendanceLogs.filter(l => l.logId !== newLog.logId);
+      });
+    }
+
+    function openImportSpecialDutyModal() {
+      document.getElementById('sd-import-title').value = '';
+      document.getElementById('sd-import-date').value = STATE.today;
+      document.getElementById('sd-paste-area').value = '';
+      document.getElementById('sd-csv-file').value = '';
+      STATE.parsedSDPreview = [];
+      renderSpecialDutyPreview();
+      document.getElementById('modal-import-sd').classList.remove('hidden');
+    }
+
+    function downloadSpecialDutyTemplate() {
+      const csvContent = "\uFEFF時段名稱,開始時間,崗位地點,成員姓名或Email\n上午更,08:00,正門接待,李小美\n上午更,08:00,操場巡邏,member1@school.edu.hk\n下午更,13:30,看台A區,張志強\n";
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'Special_Duty_更表範本.csv';
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function handleCSVUpload(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        document.getElementById('sd-paste-area').value = e.target.result;
+        parseSpecialDutyRawText();
+      };
+      reader.readAsText(file, 'UTF-8');
+    }
+
+    function parseSpecialDutyRawText() {
+      const raw = document.getElementById('sd-paste-area').value.trim();
+      if (!raw) {
+        STATE.parsedSDPreview = [];
+        renderSpecialDutyPreview();
+        return;
+      }
+
+      const lines = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      const parsed = [];
+
+      lines.forEach((line, index) => {
+        // 支援 Tab (Excel複製) 或 逗號 (CSV)
+        const cols = line.includes('\t') ? line.split('\t') : line.split(',');
+        if (cols.length < 4) return;
+
+        const shiftName = cols[0].trim();
+        const startTime = cols[1].trim();
+        const post = cols[2].trim();
+        const memberIdentifier = cols[3].trim();
+
+        // 略過標題列
+        if (index === 0 && (shiftName.includes('時段') || shiftName.toLowerCase().includes('shift') || startTime.includes('時間'))) {
+          return;
+        }
+
+        // 自動配對白名單 (支援 Email 或 姓名完全/包含匹配)
+        const matchedUser = STATE.allUsers.find(u =>
+          (u.email ?? '').toLowerCase() === memberIdentifier.toLowerCase() ||
+          (u.name ?? '').trim() === memberIdentifier ||
+          (u.name ?? '').includes(memberIdentifier)
+        );
+
+        parsed.push({
+          shiftName,
+          startTime,
+          post,
+          memberEmail: matchedUser ? matchedUser.email : memberIdentifier,
+          memberName: matchedUser ? matchedUser.name : memberIdentifier,
+          dutyTeam: matchedUser ? matchedUser.team : 'Unassigned',
+          isMatched: Boolean(matchedUser)
+        });
+      });
+
+      STATE.parsedSDPreview = parsed;
+      renderSpecialDutyPreview();
+    }
+
+    function renderSpecialDutyPreview() {
+      const tbody = document.getElementById('sd-preview-tbody');
+      const countEl = document.getElementById('sd-preview-count');
+      const warnEl = document.getElementById('sd-preview-warning');
+      tbody.innerHTML = '';
+      countEl.textContent = STATE.parsedSDPreview.length;
+
+      if (STATE.parsedSDPreview.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="4" class="px-3 py-4 text-center text-slate-400">尚未貼上或上傳有效資料 (需包含 4 欄：時段、開始時間、崗位、姓名/Email)</td></tr>';
+        warnEl.textContent = '';
+        return;
+      }
+
+      const unmatchedCount = STATE.parsedSDPreview.filter(i => !i.isMatched).length;
+      warnEl.textContent = unmatchedCount > 0 ? `注意：有 ${unmatchedCount} 筆未在白名單找到完全相符成員` : '全部成員已成功配對白名單';
+
+      STATE.parsedSDPreview.forEach(item => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td class="px-3 py-1.5 font-medium">${item.shiftName}</td>
+          <td class="px-3 py-1.5 font-mono">${item.startTime}</td>
+          <td class="px-3 py-1.5">${item.post}</td>
+          <td class="px-3 py-1.5 ${item.isMatched ? 'text-emerald-700 font-semibold' : 'text-amber-600'}">
+            ${item.memberName} ${item.isMatched ? `(${item.dutyTeam})` : '(未配對)'}
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    async function submitSpecialDutyImport() {
+      const title = document.getElementById('sd-import-title').value.trim();
+      const date = document.getElementById('sd-import-date').value;
+
+      if (!title || !date) {
+        showSaveStatus('請填寫活動名稱與活動日期');
+        return;
+      }
+      if (STATE.parsedSDPreview.length === 0) {
+        showSaveStatus('請先貼上或上傳有效的更表內容');
+        return;
+      }
+
+      setButtonLoading('btn-submit-sd-import', true, '匯入中...');
+      setSyncStatus(true, '寫入更表中...');
+
+      const newEvent = {
+        eventId: 'SD-' + Date.now(),
+        title,
+        date,
+        createdByEmail: STATE.currentUser.email,
+        createdByName: STATE.currentUser.name,
+        entries: STATE.parsedSDPreview.map(({ isMatched, ...rest }) => rest)
+      };
+
+      try {
+        const updatedList = await ghWriteJSON('data/special_duties.json', (list) => {
+          return [...list, newEvent];
+        }, `Import Special Duty: ${title} (${date})`);
+
+        STATE.specialDuties = updatedList;
+        setButtonLoading('btn-submit-sd-import', false);
+        closeModal('modal-import-sd');
+        populateSpecialDutyDropdown();
+        document.getElementById('sd-event-select').value = newEvent.eventId;
+        onSpecialDutyEventChange();
+        setSyncStatus(false, '已同步');
+        showSaveStatus('Special Duty 更表已成功匯入');
+      } catch (err) {
+        setButtonLoading('btn-submit-sd-import', false);
+        setSyncStatus(false, '匯入失敗');
+        showNetworkErrorModal(err.message, submitSpecialDutyImport);
+      }
+    }
+
+    async function deleteCurrentSpecialDutyEvent() {
+      const eventId = document.getElementById('sd-event-select').value;
+      if (!eventId) return;
+      if (!confirm('確定要刪除此 Special Duty 更表嗎？')) return;
+
+      setSyncStatus(true, '刪除中...');
+      try {
+        const updatedList = await ghWriteJSON('data/special_duties.json', (list) => {
+          return list.filter(e => e.eventId !== eventId);
+        }, `Delete Special Duty: ${eventId}`);
+        STATE.specialDuties = updatedList;
+        populateSpecialDutyDropdown();
+        setSyncStatus(false, '已同步');
+        showSaveStatus('已刪除更表');
+      } catch (err) {
+        setSyncStatus(false, '刪除失敗');
+        showNetworkErrorModal(err.message, deleteCurrentSpecialDutyEvent);
+      }
+    }
+
+    // ==========================================
+    // 常規簽到、換更、覆寫、臨時任務、排更與統計
+    // ==========================================
+    function getUserName(email) {
+      if (!email) return '資料讀取中...';
+      return STATE.userMap[email.toLowerCase()] ?? email;
+    }
+
+    function setSyncStatus(isSyncing, customMessage) {
+      const ping = document.getElementById('status-dot-ping');
+      const dot = document.getElementById('status-dot');
+      const timeText = document.getElementById('last-sync-time');
+      if (isSyncing) {
+        if (ping) ping.className = 'animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75';
+        if (dot) dot.className = 'relative inline-flex rounded-full h-2.5 w-2.5 bg-amber-500';
+        if (timeText) timeText.textContent = customMessage || '更新中...';
+      } else {
+        if (ping) ping.className = 'animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75';
+        if (dot) dot.className = 'relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500';
+        const now = new Date();
+        const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
+        if (timeText) timeText.textContent = customMessage ? `${customMessage} ${timeStr}` : `已同步 ${timeStr}`;
+      }
+    }
+
+    function initCycleDropdown() {
+      const select = document.getElementById('plan-cycle-select');
+      if (!select) return;
+      select.innerHTML = '';
+      for (let i = 1; i <= 24; i++) {
+        const opt = document.createElement('option');
+        opt.value = i;
+        opt.textContent = `Cycle ${i}`;
+        select.appendChild(opt);
+      }
+    }
+
+    function populateTeamFilterDropdown() {
+      const teamSelect = document.getElementById('plan-team-filter');
+      if (!teamSelect) return;
+      teamSelect.innerHTML = '<option value="ALL">顯示所有 Team</option>';
+      const teams = [...new Set(STATE.allUsers.map(u => u.team))].filter(Boolean);
+      teams.forEach(team => {
+        const opt = document.createElement('option');
+        opt.value = team;
+        opt.textContent = team;
+        teamSelect.appendChild(opt);
+      });
+    }
+
+    function populateUserDropdowns() {
+      filterCoverUserOptions();
+      const adhocSelect = document.getElementById('adhoc-users-select');
+      if (adhocSelect) adhocSelect.innerHTML = '';
+      STATE.allUsers.forEach(u => {
+        if (adhocSelect) {
+          const opt2 = document.createElement('option');
+          opt2.value = u.email;
+          opt2.textContent = `${u.name} (${u.team ?? ''})`;
+          adhocSelect.appendChild(opt2);
+        }
+      });
+    }
+
+    function filterCoverUserOptions() {
+      const coverSelect = document.getElementById('cover-new-user-select');
+      const searchInput = document.getElementById('cover-user-search');
+      if (!coverSelect) return;
+      const keyword = (searchInput?.value || '').trim().toLowerCase();
+      coverSelect.innerHTML = '';
+
+      const filtered = STATE.allUsers.filter(u => {
+        if (!keyword) return true;
+        return (u.name || '').toLowerCase().includes(keyword) || (u.team || '').toLowerCase().includes(keyword);
+      });
+
+      if (filtered.length === 0) {
+        const opt = document.createElement('option');
+        opt.value = '';
+        opt.textContent = '無符合人員';
+        opt.disabled = true;
+        coverSelect.appendChild(opt);
+        return;
+      }
+
+      filtered.forEach(u => {
+        const opt = document.createElement('option');
+        opt.value = u.email;
+        opt.textContent = `${u.name} (${u.team ?? ''})`;
+        coverSelect.appendChild(opt);
+      });
+    }
+
+    function updateTimetableSlots() {
+      const slotSelect = document.getElementById('slot-select');
+      if (!slotSelect) return;
+      slotSelect.innerHTML = '';
+      const availableSlots = ['Slot 1', 'Slot 2', 'Slot 3', 'Slot 4'];
+      const currentSchedule = STATE.calendar?.scheduleType ?? 'Summer';
+
+      const now = new Date();
+      const currentMinutes = now.getHours() * 60 + now.getMinutes();
+      let closestSlot = 'Slot 1';
+      let minDiff = Infinity;
+
+      availableSlots.forEach(slot => {
+        const matched = STATE.timetable.find(t =>
+          (t.scheduleType ?? '').trim().toLowerCase() === currentSchedule.trim().toLowerCase() &&
+          (t.slotName ?? '').trim().toLowerCase() === slot.toLowerCase()
+        );
+        const timeLabel = matched && matched.startTime ? ` (${matched.startTime})` : '';
+        const opt = document.createElement('option');
+        opt.value = slot;
+        opt.textContent = `${slot}${timeLabel}`;
+        slotSelect.appendChild(opt);
+
+        if (matched && matched.startTime) {
+          const [h, m] = matched.startTime.split(':').map(Number);
+          if (!isNaN(h) && !isNaN(m)) {
+            const diff = Math.abs(currentMinutes - (h * 60 + m));
+            if (diff < minDiff) { minDiff = diff; closestSlot = slot; }
+          }
+        }
+      });
+      slotSelect.value = closestSlot;
+    }
+
+    function onSlotChange() {
+      const slotSelect = document.getElementById('slot-select');
+      if (!slotSelect) return;
+      const slotName = slotSelect.value;
+      const currentSchedule = STATE.calendar?.scheduleType ?? 'Summer';
+      const t = STATE.timetable.find(item =>
+        (item.scheduleType ?? '').trim().toLowerCase() === currentSchedule.trim().toLowerCase() &&
+        (item.slotName ?? '').trim().toLowerCase() === slotName.trim().toLowerCase()
+      );
+      document.getElementById('slot-time-badge').textContent = t ? `開始時間: ${t.startTime}` : '開始時間: --:--';
+      renderCheckinTable();
+      renderAdhocTasks();
+    }
+
+    function switchTab(tabKey) {
+      ['checkin', 'special-duty', 'cycle-plan', 'analytics'].forEach(key => {
+        const sec = document.getElementById(`sec-${key}`);
+        const tab = document.getElementById(`tab-${key}`);
+        if (sec && tab) {
+          if (key === tabKey) {
+            sec.classList.remove('hidden');
+            tab.className = 'py-3 px-4 border-b-2 border-indigo-600 font-medium text-indigo-600 flex items-center space-x-2 text-sm';
+          } else {
+            sec.classList.add('hidden');
+            tab.className = 'py-3 px-4 border-b-2 border-transparent font-medium text-slate-500 hover:text-slate-700 flex items-center space-x-2 text-sm';
+          }
+        }
+      });
+      if (tabKey === 'cycle-plan') loadCyclePlan();
+      if (tabKey === 'analytics') loadAnalytics();
+    }
+
+    function renderCheckinTable() {
+      const slotSelect = document.getElementById('slot-select');
+      const tbody = document.getElementById('roster-table-body');
+      if (!slotSelect || !tbody) return;
+
+      const currentSlot = slotSelect.value;
+      tbody.innerHTML = '';
+
+      const slotRoster = STATE.currentDailyRoster.filter(r => !r.slotName || (r.slotName ?? '').toLowerCase() === currentSlot.toLowerCase());
+      if (slotRoster.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" class="px-4 py-8 text-center text-slate-400">當日目前無排班紀錄</td></tr>`;
+        return;
+      }
+
+      const isLeader = STATE.currentUser && (STATE.currentUser.role === 'Admin' || STATE.currentUser.role === 'Leader');
+
+      slotRoster.forEach(row => {
+        const tr = document.createElement('tr');
+        const log = STATE.currentAttendanceLogs.find(l =>
+          (l.slotName ?? '').toLowerCase() === currentSlot.toLowerCase() &&
+          (l.memberEmail ?? '').toLowerCase() === (row.memberEmail ?? '').toLowerCase() &&
+          l.taskType === 'Regular'
+        );
+
+        let statusBadge = `<span class="bg-slate-100 text-slate-500 text-xs px-2.5 py-1 rounded-full">未簽到</span>`;
+        if (log) {
+          if (log.status === 'Present') statusBadge = `<span class="bg-emerald-100 text-emerald-800 text-xs font-semibold px-2.5 py-1 rounded-full">Present (${log.rawCheckInTime || ''})</span>`;
+          if (log.status === 'Late') statusBadge = `<span class="bg-amber-100 text-amber-800 text-xs font-semibold px-2.5 py-1 rounded-full">Late (${log.rawCheckInTime || ''})</span>`;
+          if (log.status === 'Absent') statusBadge = `<span class="bg-rose-100 text-rose-800 text-xs font-semibold px-2.5 py-1 rounded-full">Absent</span>`;
+          if (log.isOverridden) statusBadge += ` <span class="text-[10px] bg-slate-200 text-slate-600 px-1 rounded" title="${log.overrideReason || ''}">已覆寫</span>`;
+        }
+
+        const originalName = getUserName(row.originalMemberEmail);
+        const shiftCoverBadge = row.isShiftCover
+          ? `<span class="text-xs text-amber-600 font-medium">代更 (原: ${originalName})</span>`
+          : `<span class="text-xs text-slate-400">正常</span>`;
+
+        const assignedFloorStr = String(row.assignedFloor ?? '').trim();
+        const floorOptionsHtml = FLOOR_OPTIONS.map(f => `<option value="${f}" ${assignedFloorStr === String(f) ? 'selected' : ''}>${f}</option>`).join('');
+
+        const safeEmail = String(row.memberEmail ?? '').replace(/'/g, "\\'");
+        const safeName = String(getUserName(row.memberEmail)).replace(/'/g, "\\'");
+        const safeTeam = String(row.dutyTeam ?? '').replace(/'/g, "\\'");
+
+        tr.innerHTML = `
+          <td class="px-4 py-3 font-medium text-slate-800">${safeName}</td>
+          <td class="px-4 py-3">${row.dutyTeam || ''}</td>
+          <td class="px-4 py-3">
+            <select ${!isLeader ? 'disabled' : ''} onchange="handleFloorChange('${safeEmail}', '${currentSlot}', this.value)" class="border border-slate-300 rounded px-2 py-1 text-xs w-28 bg-white focus:ring-1 focus:ring-indigo-500">
+              ${floorOptionsHtml}
+            </select>
+          </td>
+          <td class="px-4 py-3">${shiftCoverBadge}</td>
+          <td class="px-4 py-3">${statusBadge}</td>
+          <td class="px-4 py-3 text-right space-x-1">
+            ${isLeader ? `
+              <button onclick="handleCheckIn('${safeEmail}', '${safeTeam}', '${assignedFloorStr}')" class="bg-emerald-500 hover:bg-emerald-600 text-white text-xs px-2 py-1 rounded shadow">簽到</button>
+              <button onclick="openCoverModal('${safeName}', '${safeEmail}', '${assignedFloorStr}')" class="bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs px-2 py-1 rounded">換更</button>
+              <button onclick="openOverrideModal('${safeName}', '${safeEmail}', '${safeTeam}', '${assignedFloorStr}')" class="bg-amber-50 hover:bg-amber-100 text-amber-700 text-xs px-2 py-1 rounded">補交/覆寫</button>
+            ` : '--'}
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function handleFloorChange(memberEmail, currentSlot, newFloor) {
+      const oldFloorsBackup = [];
+      const slotsToUpdate = (currentSlot === 'Slot 1') ? ['Slot 1', 'Slot 2', 'Slot 3', 'Slot 4'] : [currentSlot];
+
+      STATE.currentDailyRoster.forEach(r => {
+        if ((r.memberEmail ?? '').toLowerCase() === memberEmail.toLowerCase() && slotsToUpdate.includes(r.slotName)) {
+          oldFloorsBackup.push({ slotName: r.slotName, oldFloor: r.assignedFloor });
+          r.assignedFloor = newFloor;
+        }
+      });
+
+      renderCheckinTable();
+
+      syncEngine.enqueue('updateFloor', {
+        memberEmail,
+        targetSlot: currentSlot,
+        newFloor: String(newFloor),
+        cascadeAll: (currentSlot === 'Slot 1')
+      }, () => {
+        oldFloorsBackup.forEach(b => {
+          const r = STATE.currentDailyRoster.find(item => (item.memberEmail ?? '').toLowerCase() === memberEmail.toLowerCase() && item.slotName === b.slotName);
+          if (r) r.assignedFloor = b.oldFloor;
+        });
+      });
+    }
+
+    function handleCheckIn(email, team, floor, customTime) {
+      const slotName = document.getElementById('slot-select').value;
+      const now = new Date();
+      const rawCheckInTime = customTime || `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+
+      const currentSchedule = STATE.calendar?.scheduleType ?? 'Summer';
+      const matchedSlot = STATE.timetable.find(t =>
+        (t.scheduleType ?? '').trim().toLowerCase() === currentSchedule.trim().toLowerCase() &&
+        (t.slotName ?? '').trim().toLowerCase() === slotName.trim().toLowerCase()
+      );
+
+      const calcStatus = calculateStatusByStartTime(matchedSlot?.startTime, rawCheckInTime);
+
+      const existingLogIdx = STATE.currentAttendanceLogs.findIndex(l =>
+        (l.slotName ?? '').toLowerCase() === slotName.toLowerCase() &&
+        (l.memberEmail ?? '').toLowerCase() === email.toLowerCase() &&
+        l.taskType === 'Regular'
+      );
+      const oldLogBackup = existingLogIdx !== -1 ? { ...STATE.currentAttendanceLogs[existingLogIdx] } : null;
+
+      const newLog = {
+        logId: oldLogBackup ? oldLogBackup.logId : 'TEMP-' + Date.now(),
+        date: STATE.today,
+        slotName: slotName,
+        memberEmail: email,
+        dutyTeam: team,
+        assignedFloor: String(floor),
+        taskType: 'Regular',
+        rawCheckInTime: rawCheckInTime,
+        status: calcStatus,
+        isOverridden: false,
+        operatorEmail: STATE.currentUser.email,
+        operatorName: STATE.currentUser.name,
+        overrideReason: customTime ? '補交點名' : ''
+      };
+
+      if (existingLogIdx !== -1) STATE.currentAttendanceLogs[existingLogIdx] = newLog;
+      else STATE.currentAttendanceLogs.push(newLog);
+
+      renderCheckinTable();
+
+      syncEngine.enqueue('processCheckIn', {
+        date: STATE.today,
+        slotName,
+        memberEmail: email,
+        dutyTeam: team,
+        assignedFloor: String(floor),
+        taskType: 'Regular',
+        rawCheckInTime,
+        status: calcStatus,
+        overrideReason: customTime ? '補交點名' : ''
+      }, () => {
+        if (oldLogBackup && existingLogIdx !== -1) STATE.currentAttendanceLogs[existingLogIdx] = oldLogBackup;
+        else STATE.currentAttendanceLogs = STATE.currentAttendanceLogs.filter(l => l.logId !== newLog.logId);
+      });
+    }
+
+    function renderAdhocTasks() {
+      const container = document.getElementById('adhoc-tasks-container');
+      if (!container) return;
+      container.innerHTML = '';
+
+      if (STATE.adhocTasks.length === 0) {
+        container.innerHTML = `<p class="text-slate-400 text-sm">當日無臨時任務</p>`;
+        return;
+      }
+
+      const isLeader = STATE.currentUser && (STATE.currentUser.role === 'Admin' || STATE.currentUser.role === 'Leader');
+
+      STATE.adhocTasks.forEach(task => {
+        const card = document.createElement('div');
+        card.className = "p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs space-y-2 relative group shadow-sm";
+        const deleteBtn = isLeader ? `<button onclick="deleteAdhocTask('${task.taskId}')" class="absolute top-2 right-2 text-rose-500 hover:text-rose-700 font-bold text-xs p-1"><i class="fa-solid fa-trash-can"></i></button>` : '';
+
+        const taskEmails = (task.targetEmails || '').split(',').map(e => e.trim()).filter(Boolean);
+        const checkinBtnListHtml = taskEmails.map(email => {
+          const userName = getUserName(email);
+          const log = STATE.currentAttendanceLogs.find(l =>
+            (l.slotName ?? '').toLowerCase() === (task.slotName ?? '').toLowerCase() &&
+            (l.memberEmail ?? '').toLowerCase() === email.toLowerCase() &&
+            l.taskType === 'Adhoc'
+          );
+
+          if (log) {
+            return `<div class="flex justify-between items-center text-[11px] bg-amber-100/80 p-1.5 rounded">
+                      <span class="font-bold text-slate-800">${userName}</span>
+                      <span class="text-emerald-700 font-bold"><i class="fa-solid fa-circle-check"></i> ${log.status} (${log.rawCheckInTime})</span>
+                    </div>`;
+          } else {
+            return `<div class="flex justify-between items-center text-[11px] bg-white p-1.5 rounded border border-amber-200">
+                      <span class="font-medium text-slate-700">${userName}</span>
+                      ${isLeader ? `
+                        <div class="space-x-1">
+                          <button onclick="handleAdhocCheckIn('${task.slotName}', '${email}', 'Present')" class="bg-emerald-600 hover:bg-emerald-700 text-white px-2 py-0.5 rounded text-[10px] font-bold">點名出席</button>
+                          <button onclick="handleAdhocCheckIn('${task.slotName}', '${email}', 'Late')" class="bg-amber-600 hover:bg-amber-700 text-white px-1.5 py-0.5 rounded text-[10px]">遲到</button>
+                        </div>
+                      ` : `<span class="text-slate-400">未簽到</span>`}
+                    </div>`;
+          }
+        }).join('');
+
+        const creatorName = getUserName(task.createdByEmail) || task.createdByName || '系統';
+        card.innerHTML = `
+          ${deleteBtn}
+          <div class="font-bold text-amber-900 pr-6 text-sm">${task.taskName || ''}</div>
+          <div class="text-amber-700 text-[11px] font-semibold"><i class="fa-regular fa-clock mr-1"></i>${task.slotName || ''}</div>
+          <div class="text-amber-600 text-[10px]">發布領袖：${creatorName}</div>
+          <div class="space-y-1.5 pt-1">
+            <div class="font-semibold text-amber-900 text-[11px]">指定負責人點名：</div>
+            ${checkinBtnListHtml}
+          </div>
+        `;
+        container.appendChild(card);
+      });
+    }
+
+    function handleAdhocCheckIn(slotName, email, status = 'Present') {
+      const user = STATE.allUsers.find(u => (u.email ?? '').toLowerCase() === email.toLowerCase());
+      const team = user ? user.team : 'Adhoc';
+      const now = new Date();
+      const rawCheckInTime = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+
+      const newLog = {
+        logId: 'TEMP-' + Date.now(),
+        date: STATE.today,
+        slotName: slotName,
+        memberEmail: email,
+        dutyTeam: team,
+        assignedFloor: 'Adhoc',
+        taskType: 'Adhoc',
+        rawCheckInTime: rawCheckInTime,
+        status: status,
+        isOverridden: false,
+        operatorEmail: STATE.currentUser.email,
+        operatorName: STATE.currentUser.name
+      };
+
+      STATE.currentAttendanceLogs.push(newLog);
+      renderAdhocTasks();
+
+      syncEngine.enqueue('processCheckIn', {
+        date: STATE.today,
+        slotName,
+        memberEmail: email,
+        dutyTeam: team,
+        assignedFloor: 'Adhoc',
+        taskType: 'Adhoc',
+        rawCheckInTime,
+        status
+      }, () => {
+        STATE.currentAttendanceLogs = STATE.currentAttendanceLogs.filter(l => l.logId !== newLog.logId);
+        renderAdhocTasks();
+      });
+    }
+
+    async function deleteAdhocTask(taskId) {
+      setSyncStatus(true, '刪除中...');
+      try {
+        const updated = await ghWriteJSON('data/adhoc_tasks.json', (list) => list.filter(t => t.taskId !== taskId), `Delete adhoc task ${taskId}`);
+        STATE.allAdhocTasks = updated;
+        STATE.adhocTasks = updated.filter(t => t.date === STATE.today);
+        renderAdhocTasks();
+        setSyncStatus(false, '已同步');
+      } catch (err) {
+        setSyncStatus(false, '刪除失敗');
+        showNetworkErrorModal(err.message, () => deleteAdhocTask(taskId));
+      }
+    }
+
+    function loadCyclePlan() {
+      const cycleNum = document.getElementById('plan-cycle-select').value;
+      const cycleDay = document.getElementById('plan-day-select').value;
+      const teamFilter = document.getElementById('plan-team-filter').value;
+
+      const plans = getEffectiveCycleRosterPlan(STATE.cyclePlans, cycleNum, cycleDay, teamFilter);
+      const tbody = document.getElementById('cycle-plan-table-body');
+      if (!tbody) return;
+      tbody.innerHTML = '';
+
+      if (plans.length === 0) {
+        let filteredUsers = STATE.allUsers;
+        if (teamFilter && teamFilter !== 'ALL') {
+          filteredUsers = STATE.allUsers.filter(u => u.team === teamFilter);
+        }
+        filteredUsers.forEach(u => appendCyclePlanRow(tbody, u.name, u.email, u.team, '巡邏'));
+      } else {
+        plans.forEach(p => appendCyclePlanRow(tbody, getUserName(p.memberEmail), p.memberEmail, p.dutyTeam, p.defaultFloor));
+      }
+    }
+
+    function appendCyclePlanRow(tbody, name, email, team, defaultFloor) {
+      const tr = document.createElement('tr');
+      const defaultFloorStr = String(defaultFloor ?? '').trim();
+      const floorOptionsHtml = FLOOR_OPTIONS.map(f => `<option value="${f}" ${defaultFloorStr === String(f) ? 'selected' : ''}>${f}</option>`).join('');
+      tr.innerHTML = `
+        <td class="px-4 py-3 font-medium text-slate-800">${name ?? getUserName(email)}</td>
+        <td class="px-4 py-3">${team || ''}</td>
+        <td class="px-4 py-3">
+          <select data-email="${email || ''}" class="plan-floor-input border border-slate-300 rounded px-2 py-1 text-xs w-36 bg-white focus:ring-1 focus:ring-indigo-500">
+            ${floorOptionsHtml}
+          </select>
+        </td>
+      `;
+      tbody.appendChild(tr);
+    }
+
+    async function saveCyclePlan() {
+      const cycleNum = Number(document.getElementById('plan-cycle-select').value);
+      const cycleDay = document.getElementById('plan-day-select').value;
+      const inputs = document.querySelectorAll('.plan-floor-input');
+      const updates = Array.from(inputs).map(inp => ({
+        memberEmail: inp.getAttribute('data-email'),
+        defaultFloor: String(inp.value)
+      }));
+
+      setButtonLoading('btn-save-cycle-plan', true, '儲存中...');
+      setSyncStatus(true, '寫入排更中...');
+
+      try {
+        const updatedPlans = await ghWriteJSON('data/cycle_plan.json', (list) => {
+          const nowStr = new Date().toISOString();
+          updates.forEach(item => {
+            const idx = list.findIndex(p =>
+              Number(p.cycleNum) === cycleNum &&
+              String(p.cycleDay ?? '').trim().toLowerCase() === cycleDay.toLowerCase() &&
+              String(p.memberEmail ?? '').trim().toLowerCase() === item.memberEmail.toLowerCase()
+            );
+            const userObj = STATE.allUsers.find(u => (u.email ?? '').toLowerCase() === item.memberEmail.toLowerCase());
+            const record = {
+              cycleNum,
+              cycleDay,
+              dutyTeam: userObj ? userObj.team : 'Team A',
+              memberEmail: item.memberEmail,
+              defaultFloor: item.defaultFloor,
+              updatedByEmail: STATE.currentUser.email,
+              updatedByName: STATE.currentUser.name,
+              updatedAt: nowStr
+            };
+            if (idx !== -1) list[idx] = record;
+            else list.push(record);
+          });
+          return list;
+        }, `Update Cycle ${cycleNum} ${cycleDay} plan`);
+
+        STATE.cyclePlans = updatedPlans;
+        setButtonLoading('btn-save-cycle-plan', false);
+        setSyncStatus(false, '已同步');
+        showSaveStatus('循環排更預設值已儲存');
+      } catch (err) {
+        setButtonLoading('btn-save-cycle-plan', false);
+        setSyncStatus(false, '儲存失敗');
+        showNetworkErrorModal(err.message, saveCyclePlan);
+      }
+    }
+
+    function loadAnalytics() {
+      const tbody = document.getElementById('analytics-table-body');
+      if (!tbody) return;
+      tbody.innerHTML = '';
+
+      const currentAcademicYear = STATE.calendar?.academicYear || (STATE.allCalendar[0]?.academicYear ?? '');
+      const currentMonthStr = STATE.today.substring(0, 7);
+      const calMap = {};
+      STATE.allCalendar.forEach(c => { calMap[c.date] = c.academicYear; });
+
+      const statsMap = {};
+      STATE.allUsers.forEach(u => {
+        if (STATE.currentUser.role === 'Member' && u.email.toLowerCase() !== STATE.currentUser.email.toLowerCase()) return;
+        if (STATE.currentUser.role === 'Leader' && u.team !== STATE.currentUser.team) return;
+
+        statsMap[u.email.toLowerCase()] = {
+          name: u.name,
+          team: u.team,
+          monthLate: 0,
+          monthAbsent: 0,
+          yearLate: 0,
+          yearAbsent: 0,
+          totalOffenses: 0
+        };
+      });
+
+      STATE.allAttendanceLogs.forEach(log => {
+        const emailKey = (log.memberEmail ?? '').toLowerCase();
+        if (!statsMap[emailKey]) return;
+        const logAcadYear = calMap[log.date] || currentAcademicYear;
+        const isCurrentYear = !currentAcademicYear || (logAcadYear === currentAcademicYear);
+        const isCurrentMonth = (log.date || '').startsWith(currentMonthStr);
+
+        if (isCurrentYear) {
+          if (log.status === 'Late') {
+            statsMap[emailKey].yearLate++;
+            if (isCurrentMonth) statsMap[emailKey].monthLate++;
+          } else if (log.status === 'Absent') {
+            statsMap[emailKey].yearAbsent++;
+            if (isCurrentMonth) statsMap[emailKey].monthAbsent++;
+          }
+        }
+      });
+
+      const result = Object.values(statsMap).map(s => ({ ...s, totalOffenses: s.yearLate + s.yearAbsent }));
+      result.sort((a, b) => b.totalOffenses - a.totalOffenses);
+
+      result.forEach(row => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td class="px-4 py-3 font-medium text-slate-800">${row.name}</td>
+          <td class="px-4 py-3">${row.team || ''}</td>
+          <td class="px-4 py-3 text-amber-600 font-semibold">${row.monthLate}</td>
+          <td class="px-4 py-3 text-rose-600 font-semibold">${row.monthAbsent}</td>
+          <td class="px-4 py-3 text-amber-700">${row.yearLate}</td>
+          <td class="px-4 py-3 text-rose-700">${row.yearAbsent}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function openCoverModal(name, email, floor) {
+      document.getElementById('cover-original-name').value = name ?? getUserName(email);
+      document.getElementById('cover-original-email').value = email || '';
+      if (floor) document.getElementById('cover-floor-select').value = String(floor);
+      const searchInput = document.getElementById('cover-user-search');
+      if (searchInput) searchInput.value = '';
+      filterCoverUserOptions();
+      document.getElementById('modal-cover').classList.remove('hidden');
+    }
+
+    async function submitShiftCover() {
+      const origEmail = document.getElementById('cover-original-email').value;
+      const newEmail = document.getElementById('cover-new-user-select').value;
+      const floor = document.getElementById('cover-floor-select').value;
+      const slotName = document.getElementById('slot-select').value;
+
+      if (!newEmail) {
+        showSaveStatus('請先選擇有效的替代人員');
+        return;
+      }
+
+      setButtonLoading('btn-submit-cover', true, '換更中...');
+      setSyncStatus(true, '寫入換更中...');
+
+      try {
+        const updatedRoster = await ghWriteJSON('data/daily_roster.json', (list) => {
+          const nowStr = new Date().toISOString();
+          list.forEach(r => {
+            if (r.date === STATE.today && (r.slotName ?? '').toLowerCase() === slotName.toLowerCase() && (r.memberEmail ?? '').toLowerCase() === origEmail.toLowerCase()) {
+              r.memberEmail = newEmail;
+              r.assignedFloor = String(floor);
+              r.isShiftCover = true;
+              r.originalMemberEmail = origEmail;
+              r.updatedByEmail = STATE.currentUser.email;
+              r.updatedByName = STATE.currentUser.name;
+              r.lastUpdatedAt = nowStr;
+            }
+          });
+          return list;
+        }, `Shift cover: ${origEmail} -> ${newEmail} (${slotName})`);
+
+        STATE.allDailyRoster = updatedRoster;
+        STATE.currentDailyRoster = updatedRoster.filter(r => r.date === STATE.today);
+        setButtonLoading('btn-submit-cover', false);
+        closeModal('modal-cover');
+        renderCheckinTable();
+        setSyncStatus(false, '已同步');
+        showSaveStatus('代更設定已完成');
+      } catch (err) {
+        setButtonLoading('btn-submit-cover', false);
+        setSyncStatus(false, '換更失敗');
+        showNetworkErrorModal(err.message, submitShiftCover);
+      }
+    }
+
+    function openOverrideModal(name, email, team, floor) {
+      const slotName = document.getElementById('slot-select').value;
+      const currentSchedule = STATE.calendar?.scheduleType ?? 'Summer';
+      const matchedSlot = STATE.timetable.find(t =>
+        (t.scheduleType ?? '').trim().toLowerCase() === currentSchedule.trim().toLowerCase() &&
+        (t.slotName ?? '').trim().toLowerCase() === slotName.trim().toLowerCase()
+      );
+
+      document.getElementById('override-task-type').value = 'Regular';
+      document.getElementById('override-slot-name').value = slotName;
+      document.getElementById('override-target-date').value = STATE.today;
+      document.getElementById('override-start-time').value = matchedSlot?.startTime || '';
+      document.getElementById('override-member-name').value = name ?? getUserName(email);
+      document.getElementById('override-member-email').value = email || '';
+      document.getElementById('override-duty-team').value = team || '';
+      document.getElementById('override-assigned-floor').value = String(floor || '');
+      document.getElementById('override-reason-input').value = '';
+
+      const now = new Date();
+      document.getElementById('override-time-input').value = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+      autoDetectOverrideStatus();
+      document.getElementById('modal-override').classList.remove('hidden');
+    }
+
+    function openSpecialDutyOverrideModal(eventId, eventDate, shiftName, startTime, name, email, team, post) {
+      document.getElementById('override-task-type').value = 'SpecialDuty';
+      document.getElementById('override-slot-name').value = shiftName;
+      document.getElementById('override-target-date').value = eventDate;
+      document.getElementById('override-start-time').value = startTime || '';
+      document.getElementById('override-member-name').value = name;
+      document.getElementById('override-member-email').value = email;
+      document.getElementById('override-duty-team').value = team;
+      document.getElementById('override-assigned-floor').value = post;
+      document.getElementById('override-reason-input').value = '';
+      document.getElementById('override-member-email').dataset.eventId = eventId;
+
+      const now = new Date();
+      document.getElementById('override-time-input').value = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+      autoDetectOverrideStatus();
+      document.getElementById('modal-override').classList.remove('hidden');
+    }
+
+    function autoDetectOverrideStatus() {
+      const customTime = document.getElementById('override-time-input').value;
+      const startTime = document.getElementById('override-start-time').value;
+      if (!customTime || !startTime) return;
+      document.getElementById('override-status-select').value = calculateStatusByStartTime(startTime, customTime);
+    }
+
+    async function submitOverride() {
+      const taskType = document.getElementById('override-task-type').value || 'Regular';
+      const slotName = document.getElementById('override-slot-name').value;
+      const targetDate = document.getElementById('override-target-date').value || STATE.today;
+      const email = document.getElementById('override-member-email').value;
+      const eventId = taskType === 'SpecialDuty' ? (document.getElementById('override-member-email').dataset.eventId || '') : '';
+      const team = document.getElementById('override-duty-team').value;
+      const floor = document.getElementById('override-assigned-floor').value;
+      const status = document.getElementById('override-status-select').value;
+      const reason = document.getElementById('override-reason-input').value;
+      const customTime = document.getElementById('override-time-input').value;
+
+      closeModal('modal-override');
+      setSyncStatus(true, '寫入覆寫紀錄中...');
+
+      try {
+        const updatedLogs = await ghWriteJSON('data/attendance_logs.json', (list) => {
+          const idx = list.findIndex(l =>
+            l.date === targetDate &&
+            (l.slotName ?? '').toLowerCase() === slotName.toLowerCase() &&
+            (l.memberEmail ?? '').toLowerCase() === email.toLowerCase() &&
+            l.taskType === taskType &&
+            (l.eventId || '') === eventId
+          );
+          const record = {
+            logId: idx !== -1 ? list[idx].logId : 'LOG-' + Math.random().toString(36).substring(2, 10).toUpperCase(),
+            date: targetDate,
+            slotName,
+            memberEmail: email,
+            dutyTeam: team,
+            assignedFloor: String(floor),
+            taskType,
+            eventId,
+            rawCheckInTime: customTime,
+            status,
+            isOverridden: true,
+            operatorEmail: STATE.currentUser.email,
+            operatorName: STATE.currentUser.name,
+            overrideReason: reason || 'Manual Override'
+          };
+          if (idx !== -1) list[idx] = record;
+          else list.push(record);
+          return list;
+        }, `Override attendance: ${email} -> ${status}`);
+
+        STATE.allAttendanceLogs = updatedLogs;
+        STATE.currentAttendanceLogs = updatedLogs.filter(l => l.date === STATE.today);
+        renderCheckinTable();
+        renderSpecialDutyTable();
+        setSyncStatus(false, '已同步');
+        showSaveStatus('已套用覆寫變更');
+      } catch (err) {
+        setSyncStatus(false, '覆寫失敗');
+        showNetworkErrorModal(err.message, submitOverride);
+      }
+    }
+
+    function openAdhocModal() {
+      document.getElementById('modal-adhoc').classList.remove('hidden');
+    }
+
+    async function submitAdhocTask() {
+      const name = document.getElementById('adhoc-name-input').value.trim();
+      const startTime = document.getElementById('adhoc-start-time').value;
+      const endTime = document.getElementById('adhoc-end-time').value;
+      const select = document.getElementById('adhoc-users-select');
+      const selectedEmails = Array.from(select.selectedOptions).map(opt => opt.value).join(', ');
+
+      if (!name || !startTime || !endTime || !selectedEmails) {
+        showSaveStatus('請完整填寫任務名稱、時間與負責人');
+        return;
+      }
+      if (startTime >= endTime) {
+        showSaveStatus('時間驗證失敗：結束時間必須晚於開始時間');
+        return;
+      }
+
+      setButtonLoading('btn-submit-adhoc', true, '發布中...');
+      setSyncStatus(true, '發布任務中...');
+
+      try {
+        const updated = await ghWriteJSON('data/adhoc_tasks.json', (list) => {
+          list.push({
+            taskId: 'TASK-' + Date.now(),
+            date: STATE.today,
+            taskName: name,
+            slotName: `${startTime} - ${endTime}`,
+            targetEmails: selectedEmails,
+            createdByEmail: STATE.currentUser.email,
+            createdByName: STATE.currentUser.name
+          });
+          return list;
+        }, `Create adhoc task: ${name}`);
+
+        STATE.allAdhocTasks = updated;
+        STATE.adhocTasks = updated.filter(t => t.date === STATE.today);
+        setButtonLoading('btn-submit-adhoc', false);
+        closeModal('modal-adhoc');
+        renderAdhocTasks();
+        setSyncStatus(false, '已同步');
+        showSaveStatus('臨時任務已發布');
+      } catch (err) {
+        setButtonLoading('btn-submit-adhoc', false);
+        setSyncStatus(false, '發布失敗');
+        showNetworkErrorModal(err.message, submitAdhocTask);
+      }
+    }
+
+    function setButtonLoading(buttonId, isLoading, textContent) {
+      const btn = document.getElementById(buttonId);
+      if (!btn) return;
+      const btnText = btn.querySelector('.btn-text') || btn;
+      if (isLoading) {
+        btn.disabled = true;
+        btn.dataset.originalHtml = btnText.innerHTML;
+        btnText.innerHTML = `<i class="fa-solid fa-spinner fa-spin mr-1"></i> ${textContent || '處理中...'}`;
+      } else {
+        btn.disabled = false;
+        if (btn.dataset.originalHtml) btnText.innerHTML = btn.dataset.originalHtml;
+      }
+    }
+
+    function showNetworkErrorModal(msg, retryCallback) {
+      lastFailedCallAction = retryCallback;
+      const msgEl = document.getElementById('network-error-msg');
+      if (msgEl) msgEl.textContent = msg || '無法連線至伺服器，請檢查網路連線後重試。';
+      document.getElementById('modal-network-error').classList.remove('hidden');
+    }
+
+    function retryLastOperation() {
+      document.getElementById('modal-network-error').classList.add('hidden');
+      if (typeof lastFailedCallAction === 'function') lastFailedCallAction();
+      else refreshSystemData();
+    }
+
+    function closeModal(id) {
+      document.getElementById(id).classList.add('hidden');
+    }
+
+    function showSaveStatus(text) {
+      const el = document.getElementById('save-status');
+      if (!el) return;
+      el.textContent = text;
+      el.classList.remove('hidden');
+      setTimeout(() => el.classList.add('hidden'), 2500);
+    }
+  </script>
+</body>
+</html>
