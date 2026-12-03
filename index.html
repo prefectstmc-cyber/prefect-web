@@ -9,7 +9,7 @@
 </head>
 <body class="bg-slate-100 text-slate-800 font-sans min-h-screen">
 
-  <!-- 登入驗證畫面 (未登入前鎖定全頁) -->
+  <!-- 登入驗證畫面 (已預設帳號與私人倉庫，只需輸入 Email 與 Token) -->
   <div id="login-screen" class="fixed inset-0 bg-slate-900/90 backdrop-blur-md z-50 flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-7 space-y-5">
       <div class="text-center space-y-1.5">
@@ -17,22 +17,14 @@
           <i class="fa-solid fa-shield-halved"></i>
         </div>
         <h2 class="text-xl font-bold text-slate-900">領袖生點名系統登入</h2>
-        <p class="text-xs text-slate-500">資料儲存於私人加密倉庫，請輸入授權憑證登入</p>
+        <p class="text-xs text-slate-500">資料儲存於私人加密倉庫，請輸入個人憑證登入</p>
       </div>
 
       <div id="login-error-box" class="hidden bg-rose-50 border border-rose-200 text-rose-700 text-xs p-3 rounded-lg"></div>
 
       <div class="space-y-3 text-xs">
-        <div class="grid grid-cols-2 gap-2">
-          <div>
-            <label class="block font-bold text-slate-600 mb-1">GitHub 帳號 (Owner)</label>
-            <input type="text" id="login-owner" placeholder="例如: school-prefect" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500">
-          </div>
-          <div>
-            <label class="block font-bold text-slate-600 mb-1">私人資料倉庫 (Repo)</label>
-            <input type="text" id="login-repo" placeholder="例如: prefect-data" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500">
-          </div>
-        </div>
+        <input type="hidden" id="login-owner" value="prefectstmc-cyber">
+        <input type="hidden" id="login-repo" value="prefect-data">
         <div>
           <label class="block font-bold text-slate-600 mb-1">個人學校 Email</label>
           <input type="email" id="login-email" placeholder="name@school.edu.hk" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500">
@@ -421,9 +413,7 @@
           </button>
         </div>
 
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 text-xs" id="admin-timetable-editor">
-          <!-- 由 JS 動態生成 Summer & Winter 編輯器 -->
-        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 text-xs" id="admin-timetable-editor"></div>
       </div>
 
     </div>
@@ -489,7 +479,6 @@
         <textarea id="sd-paste-area" oninput="parseSpecialDutyRawText()" rows="6" placeholder="範例（可直接由 Excel 複製貼上，Tab 或逗號分隔皆可）：&#10;上午更&#9;08:00&#9;正門接待&#9;李小美&#10;上午更&#9;08:00&#9;操場巡邏&#9;member1@school.edu.hk&#10;下午更&#9;13:30&#9;看台A區&#9;張志強" class="w-full border border-slate-300 rounded-lg p-3 font-mono text-xs focus:ring-indigo-500"></textarea>
       </div>
 
-      <!-- 即時預覽解析結果 -->
       <div class="space-y-1">
         <div class="flex justify-between items-center text-xs">
           <span class="font-bold text-slate-700">匯入預覽 (<span id="sd-preview-count">0</span> 筆資料)</span>
@@ -637,8 +626,10 @@
     // ==========================================
     // GITHUB PRIVATE REPO STORAGE ENGINE
     // ==========================================
-    const STORAGE_KEY = 'PREFECT_GH_AUTH_V1';
-    let AUTH = { owner: '', repo: '', email: '', token: '' };
+    const DEFAULT_OWNER = 'prefectstmc-cyber';
+    const DEFAULT_REPO = 'prefect-data';
+    const STORAGE_KEY = 'PREFECT_GH_AUTH_V2';
+    let AUTH = { owner: DEFAULT_OWNER, repo: DEFAULT_REPO, email: '', token: '' };
     const FILE_SHAS = {};
 
     let STATE = {
@@ -686,7 +677,7 @@
         return fallbackValue;
       }
       if (!res.ok) {
-        throw new Error(`GitHub 讀取失敗 (${res.status}): 請檢查倉庫名稱或 Token 權限`);
+        throw new Error(`GitHub 讀取失敗 (${res.status}): 請檢查 Token 權限或資料檔案是否已建立`);
       }
       const data = await res.json();
       FILE_SHAS[path] = data.sha;
@@ -729,7 +720,7 @@
           continue;
         }
         if (res.status === 403 || res.status === 404) {
-          throw new Error('寫入權限不足：請確認你使用的是具備 Write 權限的 Token。');
+          throw new Error('寫入權限不足：請確認你使用的是具備 Read and write 權限的 Token。');
         }
         throw new Error(`GitHub 寫入失敗 (${res.status})`);
       }
@@ -745,10 +736,13 @@
       if (saved) {
         try {
           const parsed = JSON.parse(saved);
-          if (parsed.owner && parsed.repo && parsed.email && parsed.token) {
-            AUTH = parsed;
-            document.getElementById('login-owner').value = AUTH.owner;
-            document.getElementById('login-repo').value = AUTH.repo;
+          if (parsed.email && parsed.token) {
+            AUTH = {
+              owner: parsed.owner || DEFAULT_OWNER,
+              repo: parsed.repo || DEFAULT_REPO,
+              email: parsed.email,
+              token: parsed.token
+            };
             document.getElementById('login-email').value = AUTH.email;
             document.getElementById('login-token').value = AUTH.token;
             loadInitialData(true);
@@ -759,8 +753,8 @@
     });
 
     async function handleLogin() {
-      const owner = document.getElementById('login-owner').value.trim();
-      const repo = document.getElementById('login-repo').value.trim();
+      const owner = document.getElementById('login-owner').value.trim() || DEFAULT_OWNER;
+      const repo = document.getElementById('login-repo').value.trim() || DEFAULT_REPO;
       const email = document.getElementById('login-email').value.trim().toLowerCase();
       const token = document.getElementById('login-token').value.trim();
       const remember = document.getElementById('login-remember').checked;
@@ -768,8 +762,8 @@
       const errBox = document.getElementById('login-error-box');
       errBox.classList.add('hidden');
 
-      if (!owner || !repo || !email || !token) {
-        errBox.textContent = '請完整填寫 GitHub 帳號、倉庫名稱、Email 與 Token。';
+      if (!email || !token) {
+        errBox.textContent = '請完整填寫個人學校 Email 與 Access Token。';
         errBox.classList.remove('hidden');
         return;
       }
@@ -784,14 +778,14 @@
         setButtonLoading('btn-login', false);
       } catch (err) {
         setButtonLoading('btn-login', false);
-        errBox.textContent = err.message || '驗證失敗，請檢查憑證是否正確。';
+        errBox.textContent = err.message || '驗證失敗，請檢查 Email 或 Token 是否正確。';
         errBox.classList.remove('hidden');
       }
     }
 
     function handleLogout() {
       localStorage.removeItem(STORAGE_KEY);
-      AUTH = { owner: '', repo: '', email: '', token: '' };
+      AUTH = { owner: DEFAULT_OWNER, repo: DEFAULT_REPO, email: '', token: '' };
       document.getElementById('app-container').classList.add('hidden');
       document.getElementById('login-screen').classList.remove('hidden');
     }
@@ -1127,7 +1121,7 @@
     }
 
     // ==========================================
-    // ADMIN 開學快速設定模組 (USERS / CALENDAR / TIMETABLE)
+    // ADMIN 開學快速設定模組
     // ==========================================
     function initAdminSettingsView() {
       document.getElementById('admin-current-users-count').textContent = STATE.allUsers.length;
@@ -1145,7 +1139,6 @@
       return `${y}-${m}-${d}`;
     }
 
-    // --- 1. 成員白名單匯入 ---
     function exportCurrentUsersToTextarea() {
       const lines = STATE.allUsers.map(u => `${u.name}\t${u.email}\t${u.role}\t${u.team}`);
       document.getElementById('admin-users-paste').value = lines.join('\n');
@@ -1247,7 +1240,6 @@
       }
     }
 
-    // --- 2. 全年校曆匯入 ---
     function exportCurrentCalendarToTextarea() {
       const lines = STATE.allCalendar.map(c => `${c.date}\t${c.academicYear}\t${c.cycleNum}\t${c.cycleDay}\t${c.scheduleType}`);
       document.getElementById('admin-cal-paste').value = lines.join('\n');
@@ -1352,7 +1344,6 @@
       }
     }
 
-    // --- 3. 時間表設定 ---
     function renderAdminTimetableEditor() {
       const container = document.getElementById('admin-timetable-editor');
       if (!container) return;
