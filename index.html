@@ -138,6 +138,10 @@
         <i class="fa-solid fa-chart-line"></i>
         <span>考勤數據統計</span>
       </button>
+      <button id="tab-admin-settings" onclick="switchTab('admin-settings')" class="tab-admin-only hidden py-3 px-4 border-b-2 border-transparent font-medium text-slate-500 hover:text-slate-700 flex items-center space-x-2 text-sm">
+        <i class="fa-solid fa-gear"></i>
+        <span>系統設定 (開學匯入)</span>
+      </button>
     </div>
 
     <!-- TAB 1: 簽到與名單 -->
@@ -308,6 +312,122 @@
       </div>
     </div>
 
+    <!-- TAB 5: ADMIN 系統設定 (開學快速匯入) -->
+    <div id="sec-admin-settings" class="hidden space-y-6">
+      
+      <!-- 1. 成員白名單快速匯入 -->
+      <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200 space-y-4">
+        <div class="flex flex-wrap justify-between items-center gap-2 border-b pb-3">
+          <div>
+            <h2 class="font-bold text-slate-800 text-base">1. 成員白名單快速更新 (users.json)</h2>
+            <p class="text-xs text-slate-500">直接從 Excel / Google Sheets 複製貼上整學年名單，一鍵覆蓋更新（目前共 <span id="admin-current-users-count" class="font-bold text-indigo-600">0</span> 人）</p>
+          </div>
+          <button onclick="exportCurrentUsersToTextarea()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold px-3 py-1.5 rounded-lg">
+            <i class="fa-solid fa-copy mr-1"></i>載入現有名單以便修改
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
+          <div class="space-y-2">
+            <label class="block font-bold text-slate-700">貼上表格（欄位順序：姓名 | Email | 角色 | Team）</label>
+            <textarea id="admin-users-paste" oninput="previewAdminUsers()" rows="7" placeholder="範例（Excel 直接複製貼上，角色填 Admin / Leader / Member）：&#10;陳大文&#9;admin@school.edu.hk&#9;Admin&#9;Team A&#10;李小美&#9;leader1@school.edu.hk&#9;Leader&#9;Team A&#10;張志強&#9;member1@school.edu.hk&#9;Member&#9;Team B" class="w-full border border-slate-300 rounded-lg p-3 font-mono text-xs focus:ring-indigo-500"></textarea>
+            <div class="flex justify-between items-center">
+              <span id="admin-users-status" class="text-slate-500">等待貼上資料...</span>
+              <button id="btn-save-admin-users" onclick="submitAdminUsersImport()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-4 py-2 rounded-lg shadow transition flex items-center space-x-1.5">
+                <i class="fa-solid fa-cloud-arrow-up"></i>
+                <span class="btn-text">儲存並覆蓋成員名單</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="space-y-1">
+            <span class="block font-bold text-slate-700">預覽解析結果 (<span id="admin-users-preview-count">0</span> 筆)</span>
+            <div class="h-48 overflow-y-auto border border-slate-200 rounded-lg">
+              <table class="w-full text-left text-xs">
+                <thead class="bg-slate-50 text-slate-600 sticky top-0">
+                  <tr>
+                    <th class="px-3 py-1.5">姓名</th>
+                    <th class="px-3 py-1.5">Email</th>
+                    <th class="px-3 py-1.5">角色</th>
+                    <th class="px-3 py-1.5">Team</th>
+                  </tr>
+                </thead>
+                <tbody id="admin-users-preview-tbody" class="divide-y divide-slate-100">
+                  <tr><td colspan="4" class="px-3 py-6 text-center text-slate-400">尚未貼上名單資料</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. 全年校曆快速匯入 -->
+      <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200 space-y-4">
+        <div class="flex flex-wrap justify-between items-center gap-2 border-b pb-3">
+          <div>
+            <h2 class="font-bold text-slate-800 text-base">2. 全年校曆與 Cycle 快速更新 (calendar.json)</h2>
+            <p class="text-xs text-slate-500">直接從校曆 Excel 複製貼上整學年上課日（目前共 <span id="admin-current-cal-count" class="font-bold text-indigo-600">0</span> 天紀錄）</p>
+          </div>
+          <button onclick="exportCurrentCalendarToTextarea()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold px-3 py-1.5 rounded-lg">
+            <i class="fa-solid fa-copy mr-1"></i>載入現有校曆以便修改
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
+          <div class="space-y-2">
+            <label class="block font-bold text-slate-700">貼上表格（欄位順序：日期 | 學年 | Cycle編號 | Cycle Day | 時間表類型）</label>
+            <textarea id="admin-cal-paste" oninput="previewAdminCalendar()" rows="7" placeholder="範例（支援 YYYY-MM-DD 或 YYYY/M/D 格式）：&#10;2026-09-02&#9;2026-2027&#9;1&#9;Day 1&#9;Summer&#10;2026-09-03&#9;2026-2027&#9;1&#9;Day 2&#9;Summer&#10;2026-11-02&#9;2026-2027&#9;8&#9;Day 1&#9;Winter" class="w-full border border-slate-300 rounded-lg p-3 font-mono text-xs focus:ring-indigo-500"></textarea>
+            <div class="flex justify-between items-center">
+              <span id="admin-cal-status" class="text-slate-500">等待貼上資料...</span>
+              <button id="btn-save-admin-cal" onclick="submitAdminCalendarImport()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-4 py-2 rounded-lg shadow transition flex items-center space-x-1.5">
+                <i class="fa-solid fa-cloud-arrow-up"></i>
+                <span class="btn-text">儲存並覆蓋全年校曆</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="space-y-1">
+            <span class="block font-bold text-slate-700">預覽解析結果 (<span id="admin-cal-preview-count">0</span> 筆)</span>
+            <div class="h-48 overflow-y-auto border border-slate-200 rounded-lg">
+              <table class="w-full text-left text-xs">
+                <thead class="bg-slate-50 text-slate-600 sticky top-0">
+                  <tr>
+                    <th class="px-3 py-1.5">日期</th>
+                    <th class="px-3 py-1.5">學年</th>
+                    <th class="px-3 py-1.5">Cycle</th>
+                    <th class="px-3 py-1.5">Day</th>
+                    <th class="px-3 py-1.5">時間表</th>
+                  </tr>
+                </thead>
+                <tbody id="admin-cal-preview-tbody" class="divide-y divide-slate-100">
+                  <tr><td colspan="5" class="px-3 py-6 text-center text-slate-400">尚未貼上校曆資料</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. 時間表時段設定 -->
+      <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200 space-y-4">
+        <div class="flex flex-wrap justify-between items-center gap-2 border-b pb-3">
+          <div>
+            <h2 class="font-bold text-slate-800 text-base">3. 夏/冬季時間表設定 (timetable.json)</h2>
+            <p class="text-xs text-slate-500">修改各時段開始時間，系統將自動以此計算遲到 (5分鐘內準時，5-8分鐘遲到)</p>
+          </div>
+          <button id="btn-save-admin-timetable" onclick="submitAdminTimetable()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-lg text-xs shadow transition flex items-center space-x-1.5">
+            <i class="fa-solid fa-floppy-disk"></i>
+            <span class="btn-text">儲存時間表設定</span>
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 text-xs" id="admin-timetable-editor">
+          <!-- 由 JS 動態生成 Summer & Winter 編輯器 -->
+        </div>
+      </div>
+
+    </div>
+
   </div>
 
   <!-- 底部浮動提示 -->
@@ -439,7 +559,7 @@
     </div>
   </div>
 
-  <!-- MODAL: 覆寫簽到狀態 (同時支援 Regular 與 Special Duty) -->
+  <!-- MODAL: 覆寫簽到狀態 -->
   <div id="modal-override" class="hidden fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
     <div class="bg-white rounded-xl shadow-xl max-w-md w-full p-6 space-y-4">
       <h3 class="text-base font-bold text-slate-800 border-b pb-2">覆寫簽到狀態 / 自訂補交時間</h3>
@@ -519,7 +639,7 @@
     // ==========================================
     const STORAGE_KEY = 'PREFECT_GH_AUTH_V1';
     let AUTH = { owner: '', repo: '', email: '', token: '' };
-    const FILE_SHAS = {}; // 紀錄各 JSON 檔案的最新 SHA 防止衝突
+    const FILE_SHAS = {};
 
     let STATE = {
       currentUser: null,
@@ -538,13 +658,14 @@
       cyclePlans: [],
       specialDuties: [],
       parsedSDPreview: [],
+      parsedAdminUsers: [],
+      parsedAdminCalendar: [],
       nextSchoolDay: null
     };
 
     const FLOOR_OPTIONS = ['巡邏', 'G', '2', '3', '4', '5'];
     let lastFailedCallAction = null;
 
-    // UTF-8 Base64 編解碼 (支援中文)
     function encodeBase64UTF8(str) {
       return btoa(unescape(encodeURIComponent(str)));
     }
@@ -552,7 +673,6 @@
       return decodeURIComponent(escape(atob(b64.replace(/\n/g, ''))));
     }
 
-    // 讀取 GitHub Private Repo 內的 JSON
     async function ghReadJSON(path, fallbackValue = []) {
       const url = `https://api.github.com/repos/${AUTH.owner}/${AUTH.repo}/contents/${path}?t=${Date.now()}`;
       const res = await fetch(url, {
@@ -574,10 +694,8 @@
       return JSON.parse(contentStr);
     }
 
-    // 寫入 GitHub Private Repo 內的 JSON (內建 409 衝突自動重試合併)
     async function ghWriteJSON(path, mutateFn, commitMsg, maxRetries = 4) {
       for (let attempt = 0; attempt < maxRetries; attempt++) {
-        // 每次寫入前確保取得最新資料與最新 SHA，避免多人同時修改覆蓋彼此資料
         const latestData = await ghReadJSON(path, []);
         const updatedData = mutateFn(latestData);
 
@@ -607,12 +725,11 @@
         }
 
         if (res.status === 409) {
-          // 發生併發衝突，等待隨機毫秒後重試
           await new Promise(r => setTimeout(r, 300 + Math.random() * 400));
           continue;
         }
         if (res.status === 403 || res.status === 404) {
-          throw new Error('寫入權限不足：請確認你使用的是具備 Write 權限的 Leader Token。');
+          throw new Error('寫入權限不足：請確認你使用的是具備 Write 權限的 Token。');
         }
         throw new Error(`GitHub 寫入失敗 (${res.status})`);
       }
@@ -662,11 +779,8 @@
 
       try {
         await loadInitialData(false);
-        if (remember) {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(AUTH));
-        } else {
-          localStorage.removeItem(STORAGE_KEY);
-        }
+        if (remember) localStorage.setItem(STORAGE_KEY, JSON.stringify(AUTH));
+        else localStorage.removeItem(STORAGE_KEY);
         setButtonLoading('btn-login', false);
       } catch (err) {
         setButtonLoading('btn-login', false);
@@ -683,7 +797,7 @@
     }
 
     // ==========================================
-    // 批量同步引擎 (取消 15 秒輪詢，改為即時防抖批量推送)
+    // 批量同步引擎
     // ==========================================
     class AttendanceSyncEngine {
       constructor() {
@@ -719,7 +833,6 @@
           const floorActions = currentBatch.filter(i => i.actionType === 'updateFloor');
           const checkinActions = currentBatch.filter(i => i.actionType === 'processCheckIn');
 
-          // 1. 處理樓層更新
           if (floorActions.length > 0) {
             const updatedRoster = await ghWriteJSON('data/daily_roster.json', (rosterList) => {
               const nowStr = new Date().toISOString();
@@ -743,7 +856,6 @@
             STATE.currentDailyRoster = updatedRoster.filter(r => r.date === STATE.today);
           }
 
-          // 2. 處理點名紀錄寫入 (含 Regular, Adhoc, SpecialDuty)
           if (checkinActions.length > 0) {
             const updatedLogs = await ghWriteJSON('data/attendance_logs.json', (logsList) => {
               checkinActions.forEach(item => {
@@ -804,7 +916,7 @@
     const syncEngine = new AttendanceSyncEngine();
 
     // ==========================================
-    // 核心資料讀取與商業邏輯 (原 Code.gs 移植)
+    // 核心資料讀取與商業邏輯
     // ==========================================
     function getTodayStr() {
       const now = new Date();
@@ -840,7 +952,6 @@
       if (isAutoLogin && overlay) overlay.classList.remove('hidden');
 
       try {
-        // 並行讀取所有 JSON 檔案 (速度快、無卡頓)
         const [users, calendarList, timetable, cyclePlans, dailyRoster, attendanceLogs, adhocTasks, specialDuties] = await Promise.all([
           ghReadJSON('data/users.json', []),
           ghReadJSON('data/calendar.json', []),
@@ -860,7 +971,6 @@
         const todayStr = getTodayStr();
         const todayCal = calendarList.find(c => c.date === todayStr) || null;
 
-        // 自動生成今日排班表 (若今日尚未生成且今日有校曆設定)
         let finalDailyRoster = dailyRoster;
         let todayRoster = dailyRoster.filter(r => r.date === todayStr);
 
@@ -899,7 +1009,6 @@
           }
         }
 
-        // 尋找下一個上課日
         const currentHour = new Date().getHours();
         const needAfter = currentHour >= 15;
         let nextSchoolDay = null;
@@ -975,9 +1084,16 @@
       document.getElementById('user-role-team').textContent = `${STATE.currentUser.role} | ${STATE.currentUser.team}`;
 
       const isMember = STATE.currentUser.role === 'Member';
+      const isAdmin = STATE.currentUser.role === 'Admin';
+
       document.querySelectorAll('.tab-leader-only').forEach(el => {
         if (isMember) el.classList.add('hidden');
         else el.classList.remove('hidden');
+      });
+
+      document.querySelectorAll('.tab-admin-only').forEach(el => {
+        if (isAdmin) el.classList.remove('hidden');
+        else el.classList.add('hidden');
       });
 
       document.getElementById('info-date').textContent = STATE.calendar?.date || STATE.today;
@@ -1003,7 +1119,300 @@
         if (teamFilter && STATE.nextSchoolDay.suggestedTeam) teamFilter.value = STATE.nextSchoolDay.suggestedTeam;
       }
 
+      if (isAdmin) {
+        initAdminSettingsView();
+      }
+
       setSyncStatus(false, '已同步');
+    }
+
+    // ==========================================
+    // ADMIN 開學快速設定模組 (USERS / CALENDAR / TIMETABLE)
+    // ==========================================
+    function initAdminSettingsView() {
+      document.getElementById('admin-current-users-count').textContent = STATE.allUsers.length;
+      document.getElementById('admin-current-cal-count').textContent = STATE.allCalendar.length;
+      renderAdminTimetableEditor();
+    }
+
+    function normalizeDateString(rawDateStr) {
+      const clean = String(rawDateStr || '').trim().replace(/\//g, '-');
+      const parts = clean.split('-');
+      if (parts.length !== 3) return clean;
+      const y = parts[0].padStart(4, '0');
+      const m = parts[1].padStart(2, '0');
+      const d = parts[2].padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    // --- 1. 成員白名單匯入 ---
+    function exportCurrentUsersToTextarea() {
+      const lines = STATE.allUsers.map(u => `${u.name}\t${u.email}\t${u.role}\t${u.team}`);
+      document.getElementById('admin-users-paste').value = lines.join('\n');
+      previewAdminUsers();
+    }
+
+    function previewAdminUsers() {
+      const raw = document.getElementById('admin-users-paste').value.trim();
+      const tbody = document.getElementById('admin-users-preview-tbody');
+      const countEl = document.getElementById('admin-users-preview-count');
+      const statusEl = document.getElementById('admin-users-status');
+
+      if (!raw) {
+        STATE.parsedAdminUsers = [];
+        countEl.textContent = '0';
+        statusEl.textContent = '等待貼上資料...';
+        tbody.innerHTML = '<tr><td colspan="4" class="px-3 py-6 text-center text-slate-400">尚未貼上名單資料</td></tr>';
+        return;
+      }
+
+      const lines = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      const parsed = [];
+
+      lines.forEach((line, idx) => {
+        const cols = line.includes('\t') ? line.split('\t') : line.split(',');
+        if (cols.length < 4) return;
+        const name = cols[0].trim();
+        const email = cols[1].trim().toLowerCase();
+        let roleRaw = cols[2].trim().toLowerCase();
+        const team = cols[3].trim();
+
+        if (idx === 0 && (name.includes('姓名') || email.includes('email'))) return;
+
+        let role = 'Member';
+        if (roleRaw === 'admin') role = 'Admin';
+        else if (roleRaw === 'leader') role = 'Leader';
+
+        if (email && email.includes('@')) {
+          parsed.push({ email, name: name || email, role, team: team || 'Team A' });
+        }
+      });
+
+      STATE.parsedAdminUsers = parsed;
+      countEl.textContent = parsed.length;
+      tbody.innerHTML = '';
+
+      if (parsed.length === 0) {
+        statusEl.textContent = '格式未符合（需包含 4 欄：姓名、Email、角色、Team）';
+        tbody.innerHTML = '<tr><td colspan="4" class="px-3 py-6 text-center text-rose-500">無法解析有效資料</td></tr>';
+        return;
+      }
+
+      const hasAdmin = parsed.some(u => u.role === 'Admin');
+      statusEl.textContent = hasAdmin ? `已準備就緒（共 ${parsed.length} 人）` : '警告：名單中至少需包含一位 Admin！';
+      statusEl.className = hasAdmin ? 'text-emerald-600 font-semibold' : 'text-rose-600 font-bold';
+
+      parsed.forEach(u => {
+        const tr = document.createElement('tr');
+        const badgeColor = u.role === 'Admin' ? 'bg-purple-100 text-purple-800' : (u.role === 'Leader' ? 'bg-indigo-100 text-indigo-800' : 'bg-slate-100 text-slate-700');
+        tr.innerHTML = `
+          <td class="px-3 py-1.5 font-medium">${u.name}</td>
+          <td class="px-3 py-1.5 text-slate-600">${u.email}</td>
+          <td class="px-3 py-1.5"><span class="px-2 py-0.5 rounded text-[10px] font-bold ${badgeColor}">${u.role}</span></td>
+          <td class="px-3 py-1.5">${u.team}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    async function submitAdminUsersImport() {
+      if (STATE.parsedAdminUsers.length === 0) {
+        showSaveStatus('請先貼上有效的成員名單');
+        return;
+      }
+      if (!STATE.parsedAdminUsers.some(u => u.role === 'Admin')) {
+        alert('安全攔截：新名單中必須至少包含一位 Admin 角色，否則儲存後將無人能進入系統設定！');
+        return;
+      }
+      if (!confirm(`確定要用這 ${STATE.parsedAdminUsers.length} 筆成員資料覆蓋現有白名單 (users.json) 嗎？`)) return;
+
+      setButtonLoading('btn-save-admin-users', true, '寫入中...');
+      setSyncStatus(true, '更新成員名單...');
+
+      try {
+        const updated = await ghWriteJSON('data/users.json', () => STATE.parsedAdminUsers, `Admin bulk update users (${STATE.parsedAdminUsers.length} users)`);
+        STATE.allUsers = updated;
+        STATE.userMap = {};
+        updated.forEach(u => { STATE.userMap[u.email.toLowerCase()] = u.name; });
+        document.getElementById('admin-current-users-count').textContent = updated.length;
+        populateUserDropdowns();
+        populateTeamFilterDropdown();
+        setButtonLoading('btn-save-admin-users', false);
+        setSyncStatus(false, '已同步');
+        showSaveStatus('成員白名單已成功更新！');
+      } catch (err) {
+        setButtonLoading('btn-save-admin-users', false);
+        setSyncStatus(false, '更新失敗');
+        showNetworkErrorModal(err.message, submitAdminUsersImport);
+      }
+    }
+
+    // --- 2. 全年校曆匯入 ---
+    function exportCurrentCalendarToTextarea() {
+      const lines = STATE.allCalendar.map(c => `${c.date}\t${c.academicYear}\t${c.cycleNum}\t${c.cycleDay}\t${c.scheduleType}`);
+      document.getElementById('admin-cal-paste').value = lines.join('\n');
+      previewAdminCalendar();
+    }
+
+    function previewAdminCalendar() {
+      const raw = document.getElementById('admin-cal-paste').value.trim();
+      const tbody = document.getElementById('admin-cal-preview-tbody');
+      const countEl = document.getElementById('admin-cal-preview-count');
+      const statusEl = document.getElementById('admin-cal-status');
+
+      if (!raw) {
+        STATE.parsedAdminCalendar = [];
+        countEl.textContent = '0';
+        statusEl.textContent = '等待貼上資料...';
+        tbody.innerHTML = '<tr><td colspan="5" class="px-3 py-6 text-center text-slate-400">尚未貼上校曆資料</td></tr>';
+        return;
+      }
+
+      const lines = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      const parsed = [];
+
+      lines.forEach((line, idx) => {
+        const cols = line.includes('\t') ? line.split('\t') : line.split(',');
+        if (cols.length < 5) return;
+        const rawDate = cols[0].trim();
+        const academicYear = cols[1].trim();
+        const cycleNum = Number(cols[2].trim());
+        const cycleDay = cols[3].trim();
+        const scheduleType = cols[4].trim();
+
+        if (idx === 0 && (rawDate.includes('日期') || rawDate.toLowerCase().includes('date'))) return;
+
+        const normDate = normalizeDateString(rawDate);
+        if (/^\d{4}-\d{2}-\d{2}$/.test(normDate)) {
+          parsed.push({
+            date: normDate,
+            academicYear: academicYear || '2026-2027',
+            cycleNum: isNaN(cycleNum) ? 1 : cycleNum,
+            cycleDay: cycleDay || 'Day 1',
+            scheduleType: scheduleType || 'Summer'
+          });
+        }
+      });
+
+      STATE.parsedAdminCalendar = parsed;
+      countEl.textContent = parsed.length;
+      tbody.innerHTML = '';
+
+      if (parsed.length === 0) {
+        statusEl.textContent = '格式未符合（需包含 5 欄：日期、學年、Cycle編號、Cycle Day、時間表類型）';
+        tbody.innerHTML = '<tr><td colspan="5" class="px-3 py-6 text-center text-rose-500">無法解析有效校曆日期</td></tr>';
+        return;
+      }
+
+      statusEl.textContent = `已準備就緒（共 ${parsed.length} 天）`;
+      statusEl.className = 'text-emerald-600 font-semibold';
+
+      parsed.slice(0, 100).forEach(c => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td class="px-3 py-1.5 font-mono">${c.date}</td>
+          <td class="px-3 py-1.5">${c.academicYear}</td>
+          <td class="px-3 py-1.5">Cycle ${c.cycleNum}</td>
+          <td class="px-3 py-1.5 font-semibold text-indigo-700">${c.cycleDay}</td>
+          <td class="px-3 py-1.5">${c.scheduleType}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+      if (parsed.length > 100) {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `<td colspan="5" class="px-3 py-2 text-center text-slate-400">... 僅顯示前 100 筆預覽（實際將匯入全部 ${parsed.length} 筆）...</td>`;
+        tbody.appendChild(tr);
+      }
+    }
+
+    async function submitAdminCalendarImport() {
+      if (STATE.parsedAdminCalendar.length === 0) {
+        showSaveStatus('請先貼上有效的校曆資料');
+        return;
+      }
+      if (!confirm(`確定要用這 ${STATE.parsedAdminCalendar.length} 筆日期覆蓋現有校曆 (calendar.json) 嗎？`)) return;
+
+      setButtonLoading('btn-save-admin-cal', true, '寫入中...');
+      setSyncStatus(true, '更新全年校曆...');
+
+      try {
+        const sortedCal = [...STATE.parsedAdminCalendar].sort((a, b) => a.date.localeCompare(b.date));
+        const updated = await ghWriteJSON('data/calendar.json', () => sortedCal, `Admin bulk update calendar (${sortedCal.length} days)`);
+        STATE.allCalendar = updated;
+        STATE.calendar = updated.find(c => c.date === STATE.today) || null;
+        document.getElementById('admin-current-cal-count').textContent = updated.length;
+        renderEntireApp();
+        setButtonLoading('btn-save-admin-cal', false);
+        setSyncStatus(false, '已同步');
+        showSaveStatus('全年校曆已成功更新！');
+      } catch (err) {
+        setButtonLoading('btn-save-admin-cal', false);
+        setSyncStatus(false, '更新失敗');
+        showNetworkErrorModal(err.message, submitAdminCalendarImport);
+      }
+    }
+
+    // --- 3. 時間表設定 ---
+    function renderAdminTimetableEditor() {
+      const container = document.getElementById('admin-timetable-editor');
+      if (!container) return;
+      container.innerHTML = '';
+
+      const types = ['Summer', 'Winter'];
+      const slots = ['Slot 1', 'Slot 2', 'Slot 3', 'Slot 4'];
+
+      types.forEach(type => {
+        const card = document.createElement('div');
+        card.className = 'bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-3';
+        let rowsHtml = slots.map(slot => {
+          const found = STATE.timetable.find(t =>
+            (t.scheduleType ?? '').toLowerCase() === type.toLowerCase() &&
+            (t.slotName ?? '').toLowerCase() === slot.toLowerCase()
+          );
+          const val = found ? found.startTime : '08:00';
+          return `
+            <div class="flex justify-between items-center bg-white px-3 py-2 rounded-lg border border-slate-200">
+              <span class="font-bold text-slate-700">${slot}</span>
+              <input type="time" data-type="${type}" data-slot="${slot}" value="${val}" class="admin-tt-input border border-slate-300 rounded px-2 py-1 text-sm font-mono focus:ring-indigo-500">
+            </div>
+          `;
+        }).join('');
+
+        card.innerHTML = `
+          <div class="font-bold text-sm text-indigo-900 flex items-center space-x-2">
+            <i class="fa-regular fa-clock"></i>
+            <span>${type} 時間表</span>
+          </div>
+          <div class="space-y-2">${rowsHtml}</div>
+        `;
+        container.appendChild(card);
+      });
+    }
+
+    async function submitAdminTimetable() {
+      const inputs = document.querySelectorAll('.admin-tt-input');
+      const newTimetable = Array.from(inputs).map(inp => ({
+        scheduleType: inp.getAttribute('data-type'),
+        slotName: inp.getAttribute('data-slot'),
+        startTime: inp.value || '08:00'
+      }));
+
+      setButtonLoading('btn-save-admin-timetable', true, '儲存中...');
+      setSyncStatus(true, '更新時間表...');
+
+      try {
+        const updated = await ghWriteJSON('data/timetable.json', () => newTimetable, 'Admin update timetable.json');
+        STATE.timetable = updated;
+        updateTimetableSlots();
+        onSlotChange();
+        setButtonLoading('btn-save-admin-timetable', false);
+        setSyncStatus(false, '已同步');
+        showSaveStatus('夏/冬季時間表已更新！');
+      } catch (err) {
+        setButtonLoading('btn-save-admin-timetable', false);
+        setSyncStatus(false, '更新失敗');
+        showNetworkErrorModal(err.message, submitAdminTimetable);
+      }
     }
 
     // ==========================================
@@ -1024,7 +1433,6 @@
         return;
       }
 
-      // 依日期由新到舊排序
       const sorted = [...STATE.specialDuties].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
       sorted.forEach(ev => {
         const opt = document.createElement('option');
@@ -1036,7 +1444,6 @@
       if (prevVal && sorted.some(e => e.eventId === prevVal)) {
         select.value = prevVal;
       } else {
-        // 優先預設選取今日活動，否則選最新一筆
         const todayEv = sorted.find(e => e.date === STATE.today);
         select.value = todayEv ? todayEv.eventId : sorted[0].eventId;
       }
@@ -1246,7 +1653,6 @@
       const parsed = [];
 
       lines.forEach((line, index) => {
-        // 支援 Tab (Excel複製) 或 逗號 (CSV)
         const cols = line.includes('\t') ? line.split('\t') : line.split(',');
         if (cols.length < 4) return;
 
@@ -1255,12 +1661,10 @@
         const post = cols[2].trim();
         const memberIdentifier = cols[3].trim();
 
-        // 略過標題列
         if (index === 0 && (shiftName.includes('時段') || shiftName.toLowerCase().includes('shift') || startTime.includes('時間'))) {
           return;
         }
 
-        // 自動配對白名單 (支援 Email 或 姓名完全/包含匹配)
         const matchedUser = STATE.allUsers.find(u =>
           (u.email ?? '').toLowerCase() === memberIdentifier.toLowerCase() ||
           (u.name ?? '').trim() === memberIdentifier ||
@@ -1519,7 +1923,7 @@
     }
 
     function switchTab(tabKey) {
-      ['checkin', 'special-duty', 'cycle-plan', 'analytics'].forEach(key => {
+      ['checkin', 'special-duty', 'cycle-plan', 'analytics', 'admin-settings'].forEach(key => {
         const sec = document.getElementById(`sec-${key}`);
         const tab = document.getElementById(`tab-${key}`);
         if (sec && tab) {
@@ -1534,6 +1938,7 @@
       });
       if (tabKey === 'cycle-plan') loadCyclePlan();
       if (tabKey === 'analytics') loadAnalytics();
+      if (tabKey === 'admin-settings') initAdminSettingsView();
     }
 
     function renderCheckinTable() {
