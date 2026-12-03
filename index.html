@@ -5,11 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>領袖生點名與考勤管理系統</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 </head>
 <body class="bg-slate-100 text-slate-800 font-sans min-h-screen">
 
-  <!-- 登入驗證畫面 (已預設帳號與私人倉庫，只需輸入 Email 與 Token) -->
+  <!-- 登入驗證畫面 -->
   <div id="login-screen" class="fixed inset-0 bg-slate-900/90 backdrop-blur-md z-50 flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-7 space-y-5">
       <div class="text-center space-y-1.5">
@@ -27,7 +28,7 @@
         <input type="hidden" id="login-repo" value="prefect-data">
         <div>
           <label class="block font-bold text-slate-600 mb-1">個人學校 Email</label>
-          <input type="email" id="login-email" placeholder="name@school.edu.hk" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500">
+          <input type="email" id="login-email" placeholder="s231121@stmc.edu.hk" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500">
         </div>
         <div>
           <label class="block font-bold text-slate-600 mb-1">存取憑證 (GitHub Access Token)</label>
@@ -280,11 +281,23 @@
       </div>
     </div>
 
-    <!-- TAB 4: 數據統計 -->
+    <!-- TAB 4: 數據統計與 Excel 匯出 -->
     <div id="sec-analytics" class="hidden space-y-6">
       <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
-        <div class="p-4 border-b border-slate-200 flex justify-between items-center">
-          <h2 class="font-bold text-slate-800 text-base">團隊考勤數據分析 (本學年)</h2>
+        <div class="p-4 border-b border-slate-200 flex flex-wrap justify-between items-center gap-3">
+          <div>
+            <h2 class="font-bold text-slate-800 text-base">團隊考勤數據分析 (本學年)</h2>
+            <p class="text-xs text-slate-500">總出席率 = (準時 + 遲到) ÷ 應到總次數 ｜ 準時率 = 準時 ÷ 應到總次數</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <select id="analytics-team-filter" onchange="loadAnalytics()" class="bg-slate-50 border border-slate-300 text-slate-800 text-xs rounded-lg px-3 py-2 focus:ring-indigo-500">
+              <option value="ALL">顯示所有 Team</option>
+            </select>
+            <button onclick="exportAnalyticsToExcel()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-lg text-xs shadow transition flex items-center space-x-1.5">
+              <i class="fa-solid fa-file-excel"></i>
+              <span>匯出 Excel 統計報表 (.xlsx)</span>
+            </button>
+          </div>
         </div>
         <div class="overflow-x-auto">
           <table class="w-full text-left text-sm">
@@ -292,10 +305,14 @@
               <tr>
                 <th class="px-4 py-3 font-semibold">成員姓名</th>
                 <th class="px-4 py-3 font-semibold">Team</th>
-                <th class="px-4 py-3 font-semibold">本月遲到</th>
-                <th class="px-4 py-3 font-semibold">本月缺席</th>
-                <th class="px-4 py-3 font-semibold">本學年遲到</th>
-                <th class="px-4 py-3 font-semibold">本學年缺席</th>
+                <th class="px-4 py-3 font-semibold text-right">應到次數</th>
+                <th class="px-4 py-3 font-semibold text-right">準時</th>
+                <th class="px-4 py-3 font-semibold text-right">遲到</th>
+                <th class="px-4 py-3 font-semibold text-right">缺席</th>
+                <th class="px-4 py-3 font-semibold text-right">準時率</th>
+                <th class="px-4 py-3 font-semibold text-right">總出席率</th>
+                <th class="px-4 py-3 font-semibold text-right">遲到率</th>
+                <th class="px-4 py-3 font-semibold text-right">缺席率</th>
               </tr>
             </thead>
             <tbody id="analytics-table-body" class="divide-y divide-slate-100"></tbody>
@@ -322,7 +339,7 @@
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
           <div class="space-y-2">
             <label class="block font-bold text-slate-700">貼上表格（欄位順序：姓名 | Email | 角色 | Team）</label>
-            <textarea id="admin-users-paste" oninput="previewAdminUsers()" rows="7" placeholder="範例（Excel 直接複製貼上，角色填 Admin / Leader / Member）：&#10;陳大文&#9;admin@school.edu.hk&#9;Admin&#9;Team A&#10;李小美&#9;leader1@school.edu.hk&#9;Leader&#9;Team A&#10;張志強&#9;member1@school.edu.hk&#9;Member&#9;Team B" class="w-full border border-slate-300 rounded-lg p-3 font-mono text-xs focus:ring-indigo-500"></textarea>
+            <textarea id="admin-users-paste" oninput="previewAdminUsers()" rows="7" placeholder="範例（Excel 直接複製貼上，角色填 Admin / Leader / Member）：&#10;陳大文&#9;admin@stmc.edu.hk&#9;Admin&#9;Team A&#10;李小美&#9;leader1@stmc.edu.hk&#9;Leader&#9;Team A" class="w-full border border-slate-300 rounded-lg p-3 font-mono text-xs focus:ring-indigo-500"></textarea>
             <div class="flex justify-between items-center">
               <span id="admin-users-status" class="text-slate-500">等待貼上資料...</span>
               <button id="btn-save-admin-users" onclick="submitAdminUsersImport()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-4 py-2 rounded-lg shadow transition flex items-center space-x-1.5">
@@ -368,7 +385,7 @@
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
           <div class="space-y-2">
             <label class="block font-bold text-slate-700">貼上表格（欄位順序：日期 | 學年 | Cycle編號 | Cycle Day | 時間表類型 Summer/Winter/LWL）</label>
-            <textarea id="admin-cal-paste" oninput="previewAdminCalendar()" rows="7" placeholder="範例（支援 YYYY-MM-DD 或 YYYY/M/D 格式，時間表類型填 Summer / Winter / LWL）：&#10;2026-09-02&#9;2026-2027&#9;1&#9;Day 1&#9;Summer&#10;2026-11-02&#9;2026-2027&#9;8&#9;Day 1&#9;Winter&#10;2026-12-18&#9;2026-2027&#9;12&#9;Day 3&#9;LWL" class="w-full border border-slate-300 rounded-lg p-3 font-mono text-xs focus:ring-indigo-500"></textarea>
+            <textarea id="admin-cal-paste" oninput="previewAdminCalendar()" rows="7" placeholder="範例（時間表類型填 Summer / Winter / LWL）：&#10;2026-09-04&#9;2026-2027&#9;1&#9;Day 1&#9;Summer&#10;2026-09-05&#9;2026-2027&#9;1&#9;Day 2&#9;Winter&#10;2026-09-06&#9;2026-2027&#9;1&#9;Day 3&#9;LWL" class="w-full border border-slate-300 rounded-lg p-3 font-mono text-xs focus:ring-indigo-500"></textarea>
             <div class="flex justify-between items-center">
               <span id="admin-cal-status" class="text-slate-500">等待貼上資料...</span>
               <button id="btn-save-admin-cal" onclick="submitAdminCalendarImport()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-4 py-2 rounded-lg shadow transition flex items-center space-x-1.5">
@@ -476,7 +493,7 @@
           <label class="font-bold text-slate-700">方式二：直接從 Excel / Google Sheets 複製貼上表格</label>
           <span class="text-[11px] text-slate-400">欄位順序：時段名稱 | 開始時間(HH:MM) | 崗位 | 成員姓名或Email</span>
         </div>
-        <textarea id="sd-paste-area" oninput="parseSpecialDutyRawText()" rows="6" placeholder="範例（可直接由 Excel 複製貼上，Tab 或逗號分隔皆可）：&#10;上午更&#9;08:00&#9;正門接待&#9;李小美&#10;上午更&#9;08:00&#9;操場巡邏&#9;member1@school.edu.hk&#10;下午更&#9;13:30&#9;看台A區&#9;張志強" class="w-full border border-slate-300 rounded-lg p-3 font-mono text-xs focus:ring-indigo-500"></textarea>
+        <textarea id="sd-paste-area" oninput="parseSpecialDutyRawText()" rows="6" placeholder="範例（可直接由 Excel 複製貼上，Tab 或逗號分隔皆可）：&#10;上午更&#9;08:00&#9;正門接待&#9;李文皓&#10;上午更&#9;08:00&#9;操場巡邏&#9;s251057@stmc.edu.hk" class="w-full border border-slate-300 rounded-lg p-3 font-mono text-xs focus:ring-indigo-500"></textarea>
       </div>
 
       <div class="space-y-1">
@@ -623,9 +640,6 @@
   </div>
 
   <script>
-    // ==========================================
-    // GITHUB PRIVATE REPO STORAGE ENGINE
-    // ==========================================
     const DEFAULT_OWNER = 'prefectstmc-cyber';
     const DEFAULT_REPO = 'prefect-data';
     const STORAGE_KEY = 'PREFECT_GH_AUTH_V2';
@@ -727,9 +741,6 @@
       throw new Error('多人同時操作衝突，請點擊重試。');
     }
 
-    // ==========================================
-    // 登入與登出控制
-    // ==========================================
     window.addEventListener('DOMContentLoaded', () => {
       initCycleDropdown();
       const saved = localStorage.getItem(STORAGE_KEY);
@@ -790,9 +801,6 @@
       document.getElementById('login-screen').classList.remove('hidden');
     }
 
-    // ==========================================
-    // 批量同步引擎
-    // ==========================================
     class AttendanceSyncEngine {
       constructor() {
         this.queue = [];
@@ -909,9 +917,6 @@
 
     const syncEngine = new AttendanceSyncEngine();
 
-    // ==========================================
-    // 核心資料讀取與商業邏輯
-    // ==========================================
     function getTodayStr() {
       const now = new Date();
       return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
@@ -1118,6 +1123,182 @@
       }
 
       setSyncStatus(false, '已同步');
+    }
+
+    // ==========================================
+    // 考勤數據統計與一鍵匯出 EXCEL (.xlsx)
+    // ==========================================
+    function computeDetailedAnalytics() {
+      const currentAcademicYear = STATE.calendar?.academicYear || (STATE.allCalendar[0]?.academicYear ?? '2026-2027');
+      const calMap = {};
+      STATE.allCalendar.forEach(c => { calMap[c.date] = c.academicYear; });
+
+      const statsMap = {};
+      STATE.allUsers.forEach(u => {
+        const emailKey = (u.email ?? '').toLowerCase();
+        statsMap[emailKey] = {
+          email: emailKey,
+          name: u.name,
+          team: u.team || 'Admin',
+          role: u.role || 'Member',
+          present: 0,
+          late: 0,
+          absent: 0,
+          coverCount: 0
+        };
+      });
+
+      STATE.allDailyRoster.forEach(r => {
+        if (r.isShiftCover) {
+          const emailKey = (r.memberEmail ?? '').toLowerCase();
+          if (statsMap[emailKey]) statsMap[emailKey].coverCount++;
+        }
+      });
+
+      STATE.allAttendanceLogs.forEach(log => {
+        const emailKey = (log.memberEmail ?? '').toLowerCase();
+        if (!statsMap[emailKey]) return;
+        const logAcadYear = calMap[log.date] || currentAcademicYear;
+        if (currentAcademicYear && logAcadYear !== currentAcademicYear) return;
+
+        if (log.status === 'Present') statsMap[emailKey].present++;
+        else if (log.status === 'Late') statsMap[emailKey].late++;
+        else if (log.status === 'Absent') statsMap[emailKey].absent++;
+      });
+
+      return Object.values(statsMap).map(s => {
+        const total = s.present + s.late + s.absent;
+        const punctualityRate = total > 0 ? (s.present / total) : 0;
+        const attendanceRate = total > 0 ? ((s.present + s.late) / total) : 0;
+        const lateRate = total > 0 ? (s.late / total) : 0;
+        const absentRate = total > 0 ? (s.absent / total) : 0;
+        return {
+          ...s,
+          total,
+          punctualityRate,
+          attendanceRate,
+          lateRate,
+          absentRate
+        };
+      });
+    }
+
+    function loadAnalytics() {
+      const tbody = document.getElementById('analytics-table-body');
+      const teamFilterEl = document.getElementById('analytics-team-filter');
+      if (!tbody) return;
+      tbody.innerHTML = '';
+
+      const selectedTeam = teamFilterEl ? teamFilterEl.value : 'ALL';
+      let rows = computeDetailedAnalytics();
+
+      if (STATE.currentUser.role === 'Member') {
+        rows = rows.filter(r => r.email === STATE.currentUser.email.toLowerCase());
+      } else if (STATE.currentUser.role === 'Leader') {
+        rows = rows.filter(r => r.team === STATE.currentUser.team);
+      } else if (selectedTeam && selectedTeam !== 'ALL') {
+        rows = rows.filter(r => r.team === selectedTeam);
+      }
+
+      rows.sort((a, b) => (b.late + b.absent) - (a.late + a.absent) || a.team.localeCompare(b.team));
+
+      rows.forEach(row => {
+        const tr = document.createElement('tr');
+        const fmtPct = (v) => row.total > 0 ? `${(v * 100).toFixed(1)}%` : '--';
+        tr.innerHTML = `
+          <td class="px-4 py-3 font-medium text-slate-800">${row.name}</td>
+          <td class="px-4 py-3">${row.team}</td>
+          <td class="px-4 py-3 text-right font-mono">${row.total}</td>
+          <td class="px-4 py-3 text-right text-emerald-700 font-semibold">${row.present}</td>
+          <td class="px-4 py-3 text-right text-amber-600 font-semibold">${row.late}</td>
+          <td class="px-4 py-3 text-right text-rose-600 font-semibold">${row.absent}</td>
+          <td class="px-4 py-3 text-right font-mono text-slate-700">${fmtPct(row.punctualityRate)}</td>
+          <td class="px-4 py-3 text-right font-mono font-bold text-indigo-700">${fmtPct(row.attendanceRate)}</td>
+          <td class="px-4 py-3 text-right font-mono text-amber-700">${fmtPct(row.lateRate)}</td>
+          <td class="px-4 py-3 text-right font-mono text-rose-700">${fmtPct(row.absentRate)}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function exportAnalyticsToExcel() {
+      if (typeof XLSX === 'undefined') {
+        alert('Excel 匯出元件尚未載入完成，請檢查網路連線後重試。');
+        return;
+      }
+
+      const allStats = computeDetailedAnalytics();
+      const wb = XLSX.utils.book_new();
+
+      // Sheet 1: 各 Team 考勤對比
+      const teams = ['Team A', 'Team B', 'Team C', 'Team D', 'Team E', 'Team F'];
+      const teamRows = teams.map(t => {
+        const members = allStats.filter(s => s.team === t);
+        const total = members.reduce((sum, m) => sum + m.total, 0);
+        const present = members.reduce((sum, m) => sum + m.present, 0);
+        const late = members.reduce((sum, m) => sum + m.late, 0);
+        const absent = members.reduce((sum, m) => sum + m.absent, 0);
+        const cover = members.reduce((sum, m) => sum + m.coverCount, 0);
+        return {
+          '隊伍 (Team)': t,
+          '隊員人數': members.length,
+          '代更協助次數': cover,
+          '應到總人次': total,
+          '準時 (Present)': present,
+          '遲到 (Late)': late,
+          '缺席 (Absent)': absent,
+          '準時率 (%)': total > 0 ? Number(((present / total) * 100).toFixed(1)) : 0,
+          '總出席率 (%)': total > 0 ? Number((((present + late) / total) * 100).toFixed(1)) : 0,
+          '遲到率 (%)': total > 0 ? Number(((late / total) * 100).toFixed(1)) : 0,
+          '缺席率 (%)': total > 0 ? Number(((absent / total) * 100).toFixed(1)) : 0
+        };
+      });
+      const wsTeams = XLSX.utils.json_to_sheet(teamRows);
+      XLSX.utils.book_append_sheet(wb, wsTeams, '1_各Team考勤對比');
+
+      // Sheet 2: 個人考勤統計總表
+      const indRows = [...allStats]
+        .sort((a, b) => a.team.localeCompare(b.team) || a.name.localeCompare(b.name))
+        .map(s => ({
+          '成員姓名': s.name,
+          '學校 Email': s.email,
+          '所屬 Team': s.team,
+          '職位': s.role,
+          '應到總次數': s.total,
+          '準時 (Present)': s.present,
+          '遲到 (Late)': s.late,
+          '缺席 (Absent)': s.absent,
+          '準時率 (%)': s.total > 0 ? Number((s.punctualityRate * 100).toFixed(1)) : 0,
+          '總出席率 (%)': s.total > 0 ? Number((s.attendanceRate * 100).toFixed(1)) : 0,
+          '遲到率 (%)': s.total > 0 ? Number((s.lateRate * 100).toFixed(1)) : 0,
+          '缺席率 (%)': s.total > 0 ? Number((s.absentRate * 100).toFixed(1)) : 0,
+          '代更協助次數': s.coverCount
+        }));
+      const wsInd = XLSX.utils.json_to_sheet(indRows);
+      XLSX.utils.book_append_sheet(wb, wsInd, '2_個人考勤統計總表');
+
+      // Sheet 3: 完整簽到原始明細
+      const rawRows = [...STATE.allAttendanceLogs]
+        .sort((a, b) => (b.date || '').localeCompare(a.date || ''))
+        .map(l => ({
+          '日期': l.date,
+          '時段': l.slotName,
+          '成員姓名': getUserName(l.memberEmail),
+          'Email': l.memberEmail,
+          '當值 Team': l.dutyTeam,
+          '負責崗位': l.assignedFloor,
+          '任務類型': l.taskType,
+          '簽到時間': l.rawCheckInTime,
+          '狀態': l.status,
+          '是否覆寫': l.isOverridden ? '是' : '否',
+          '操作人員': l.operatorName,
+          '備註': l.overrideReason || ''
+        }));
+      const wsRaw = XLSX.utils.json_to_sheet(rawRows);
+      XLSX.utils.book_append_sheet(wb, wsRaw, '3_完整簽到原始明細');
+
+      XLSX.writeFile(wb, `領袖生考勤數據統計_${STATE.today}.xlsx`);
+      showSaveStatus('Excel 報表已成功匯出！');
     }
 
     // ==========================================
@@ -1611,7 +1792,7 @@
     }
 
     function downloadSpecialDutyTemplate() {
-      const csvContent = "\uFEFF時段名稱,開始時間,崗位地點,成員姓名或Email\n上午更,08:00,正門接待,李小美\n上午更,08:00,操場巡邏,member1@school.edu.hk\n下午更,13:30,看台A區,張志強\n";
+      const csvContent = "\uFEFF時段名稱,開始時間,崗位地點,成員姓名或Email\n上午更,08:00,正門接待,李文皓\n上午更,08:00,操場巡邏,s251057@stmc.edu.hk\n";
       const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -1773,7 +1954,7 @@
     }
 
     // ==========================================
-    // 常規簽到、換更、覆寫、臨時任務、排更與統計
+    // 常規簽到、換更、覆寫、臨時任務、排更
     // ==========================================
     function getUserName(email) {
       if (!email) return '資料讀取中...';
@@ -1811,14 +1992,18 @@
 
     function populateTeamFilterDropdown() {
       const teamSelect = document.getElementById('plan-team-filter');
-      if (!teamSelect) return;
-      teamSelect.innerHTML = '<option value="ALL">顯示所有 Team</option>';
-      const teams = [...new Set(STATE.allUsers.map(u => u.team))].filter(Boolean);
-      teams.forEach(team => {
-        const opt = document.createElement('option');
-        opt.value = team;
-        opt.textContent = team;
-        teamSelect.appendChild(opt);
+      const analyticsTeamSelect = document.getElementById('analytics-team-filter');
+      const teams = [...new Set(STATE.allUsers.map(u => u.team))].filter(Boolean).sort();
+
+      [teamSelect, analyticsTeamSelect].forEach(sel => {
+        if (!sel) return;
+        sel.innerHTML = '<option value="ALL">顯示所有 Team</option>';
+        teams.forEach(team => {
+          const opt = document.createElement('option');
+          opt.value = team;
+          opt.textContent = team;
+          sel.appendChild(opt);
+        });
       });
     }
 
@@ -2277,67 +2462,6 @@
         setSyncStatus(false, '儲存失敗');
         showNetworkErrorModal(err.message, saveCyclePlan);
       }
-    }
-
-    function loadAnalytics() {
-      const tbody = document.getElementById('analytics-table-body');
-      if (!tbody) return;
-      tbody.innerHTML = '';
-
-      const currentAcademicYear = STATE.calendar?.academicYear || (STATE.allCalendar[0]?.academicYear ?? '');
-      const currentMonthStr = STATE.today.substring(0, 7);
-      const calMap = {};
-      STATE.allCalendar.forEach(c => { calMap[c.date] = c.academicYear; });
-
-      const statsMap = {};
-      STATE.allUsers.forEach(u => {
-        if (STATE.currentUser.role === 'Member' && u.email.toLowerCase() !== STATE.currentUser.email.toLowerCase()) return;
-        if (STATE.currentUser.role === 'Leader' && u.team !== STATE.currentUser.team) return;
-
-        statsMap[u.email.toLowerCase()] = {
-          name: u.name,
-          team: u.team,
-          monthLate: 0,
-          monthAbsent: 0,
-          yearLate: 0,
-          yearAbsent: 0,
-          totalOffenses: 0
-        };
-      });
-
-      STATE.allAttendanceLogs.forEach(log => {
-        const emailKey = (log.memberEmail ?? '').toLowerCase();
-        if (!statsMap[emailKey]) return;
-        const logAcadYear = calMap[log.date] || currentAcademicYear;
-        const isCurrentYear = !currentAcademicYear || (logAcadYear === currentAcademicYear);
-        const isCurrentMonth = (log.date || '').startsWith(currentMonthStr);
-
-        if (isCurrentYear) {
-          if (log.status === 'Late') {
-            statsMap[emailKey].yearLate++;
-            if (isCurrentMonth) statsMap[emailKey].monthLate++;
-          } else if (log.status === 'Absent') {
-            statsMap[emailKey].yearAbsent++;
-            if (isCurrentMonth) statsMap[emailKey].monthAbsent++;
-          }
-        }
-      });
-
-      const result = Object.values(statsMap).map(s => ({ ...s, totalOffenses: s.yearLate + s.yearAbsent }));
-      result.sort((a, b) => b.totalOffenses - a.totalOffenses);
-
-      result.forEach(row => {
-        const tr = document.createElement('tr');
-        tr.innerHTML = `
-          <td class="px-4 py-3 font-medium text-slate-800">${row.name}</td>
-          <td class="px-4 py-3">${row.team || ''}</td>
-          <td class="px-4 py-3 text-amber-600 font-semibold">${row.monthLate}</td>
-          <td class="px-4 py-3 text-rose-600 font-semibold">${row.monthAbsent}</td>
-          <td class="px-4 py-3 text-amber-700">${row.yearLate}</td>
-          <td class="px-4 py-3 text-rose-700">${row.yearAbsent}</td>
-        `;
-        tbody.appendChild(tr);
-      });
     }
 
     function openCoverModal(name, email, floor) {
