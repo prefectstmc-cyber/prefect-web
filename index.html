@@ -367,8 +367,8 @@
 
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
           <div class="space-y-2">
-            <label class="block font-bold text-slate-700">貼上表格（欄位順序：日期 | 學年 | Cycle編號 | Cycle Day | 時間表類型）</label>
-            <textarea id="admin-cal-paste" oninput="previewAdminCalendar()" rows="7" placeholder="範例（支援 YYYY-MM-DD 或 YYYY/M/D 格式）：&#10;2026-09-02&#9;2026-2027&#9;1&#9;Day 1&#9;Summer&#10;2026-09-03&#9;2026-2027&#9;1&#9;Day 2&#9;Summer&#10;2026-11-02&#9;2026-2027&#9;8&#9;Day 1&#9;Winter" class="w-full border border-slate-300 rounded-lg p-3 font-mono text-xs focus:ring-indigo-500"></textarea>
+            <label class="block font-bold text-slate-700">貼上表格（欄位順序：日期 | 學年 | Cycle編號 | Cycle Day | 時間表類型 Summer/Winter/LWL）</label>
+            <textarea id="admin-cal-paste" oninput="previewAdminCalendar()" rows="7" placeholder="範例（支援 YYYY-MM-DD 或 YYYY/M/D 格式，時間表類型填 Summer / Winter / LWL）：&#10;2026-09-02&#9;2026-2027&#9;1&#9;Day 1&#9;Summer&#10;2026-11-02&#9;2026-2027&#9;8&#9;Day 1&#9;Winter&#10;2026-12-18&#9;2026-2027&#9;12&#9;Day 3&#9;LWL" class="w-full border border-slate-300 rounded-lg p-3 font-mono text-xs focus:ring-indigo-500"></textarea>
             <div class="flex justify-between items-center">
               <span id="admin-cal-status" class="text-slate-500">等待貼上資料...</span>
               <button id="btn-save-admin-cal" onclick="submitAdminCalendarImport()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-4 py-2 rounded-lg shadow transition flex items-center space-x-1.5">
@@ -400,12 +400,12 @@
         </div>
       </div>
 
-      <!-- 3. 時間表時段設定 -->
+      <!-- 3. 時間表時段設定 (Summer / Winter / LWL) -->
       <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200 space-y-4">
         <div class="flex flex-wrap justify-between items-center gap-2 border-b pb-3">
           <div>
-            <h2 class="font-bold text-slate-800 text-base">3. 夏/冬季時間表設定 (timetable.json)</h2>
-            <p class="text-xs text-slate-500">修改各時段開始時間，系統將自動以此計算遲到 (5分鐘內準時，5-8分鐘遲到)</p>
+            <h2 class="font-bold text-slate-800 text-base">3. 時間表時段設定 (timetable.json)</h2>
+            <p class="text-xs text-slate-500">修改 Summer、Winter 與 LWL 各時段開始時間，系統將自動以此計算遲到 (5分鐘內準時，5-8分鐘遲到)</p>
           </div>
           <button id="btn-save-admin-timetable" onclick="submitAdminTimetable()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-lg text-xs shadow transition flex items-center space-x-1.5">
             <i class="fa-solid fa-floppy-disk"></i>
@@ -413,7 +413,7 @@
           </button>
         </div>
 
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 text-xs" id="admin-timetable-editor"></div>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 text-xs" id="admin-timetable-editor"></div>
       </div>
 
     </div>
@@ -1121,7 +1121,7 @@
     }
 
     // ==========================================
-    // ADMIN 開學快速設定模組
+    // ADMIN 開學快速設定模組 (Summer / Winter / LWL)
     // ==========================================
     function initAdminSettingsView() {
       document.getElementById('admin-current-users-count').textContent = STATE.allUsers.length;
@@ -1349,7 +1349,7 @@
       if (!container) return;
       container.innerHTML = '';
 
-      const types = ['Summer', 'Winter'];
+      const types = ['Summer', 'Winter', 'LWL'];
       const slots = ['Slot 1', 'Slot 2', 'Slot 3', 'Slot 4'];
 
       types.forEach(type => {
@@ -1392,13 +1392,13 @@
       setSyncStatus(true, '更新時間表...');
 
       try {
-        const updated = await ghWriteJSON('data/timetable.json', () => newTimetable, 'Admin update timetable.json');
+        const updated = await ghWriteJSON('data/timetable.json', () => newTimetable, 'Admin update timetable.json (Summer/Winter/LWL)');
         STATE.timetable = updated;
         updateTimetableSlots();
         onSlotChange();
         setButtonLoading('btn-save-admin-timetable', false);
         setSyncStatus(false, '已同步');
-        showSaveStatus('夏/冬季時間表已更新！');
+        showSaveStatus('Summer / Winter / LWL 時間表已更新！');
       } catch (err) {
         setButtonLoading('btn-save-admin-timetable', false);
         setSyncStatus(false, '更新失敗');
