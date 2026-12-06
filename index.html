@@ -201,6 +201,10 @@
         </div>
 
         <div class="tab-leader-only flex flex-wrap items-center gap-2">
+          <button id="btn-add-sd-entry" onclick="openAddSpecialDutyEntryModal()" class="hidden bg-emerald-600 hover:bg-emerald-700 text-white font-medium py-2 px-3 rounded-lg text-xs shadow flex items-center space-x-1.5">
+            <i class="fa-solid fa-plus"></i>
+            <span>新增更表項目</span>
+          </button>
           <button onclick="openImportSpecialDutyModal()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-medium py-2 px-3 rounded-lg text-xs shadow flex items-center space-x-1.5">
             <i class="fa-solid fa-file-import"></i>
             <span>建立 / 匯入 Special Duty 更表</span>
@@ -287,8 +291,8 @@
       <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
         <div class="p-4 border-b border-slate-200 flex flex-wrap justify-between items-center gap-3">
           <div>
-            <h2 class="font-bold text-slate-800 text-base">團隊考勤數據分析 (本學年 · 含 Regular 常規更與 Special Duty)</h2>
-            <p class="text-xs text-slate-500">應到次數(分母) = (所屬 Team 最高常規更數 − 個人請代更次數) + 個人 Special Duty 指派次數 ｜ 未點名計為缺席</p>
+            <h2 class="font-bold text-slate-800 text-base">團隊考勤數據分析 (本學年 · 含 Regular 常規更、代更雙向調整與 Special Duty)</h2>
+            <p class="text-xs text-slate-500">應到次數(分母) = (所屬 Team 最高常規更數 − 個人請代更次數 + 個人幫代更次數) + 個人 Special Duty 指派次數 ｜ 未點名計為缺席</p>
           </div>
           <div class="flex flex-wrap items-center gap-2">
             <select id="analytics-team-filter" onchange="loadAnalytics()" class="bg-slate-50 border border-slate-300 text-slate-800 text-xs rounded-lg px-3 py-2 focus:ring-indigo-500">
@@ -544,6 +548,85 @@
         <button onclick="confirmAndExportCSV()" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-lg flex items-center space-x-1.5">
           <i class="fa-solid fa-download"></i>
           <span>確認下載 CSV</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: 新增 SPECIAL DUTY 更表項目 -->
+  <div id="modal-add-sd-entry" class="hidden fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-xl shadow-2xl max-w-md w-full p-6 space-y-4">
+      <div class="flex justify-between items-center border-b pb-2">
+        <h3 class="text-base font-bold text-slate-800">新增 Special Duty 更表項目</h3>
+        <button onclick="closeModal('modal-add-sd-entry')" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark text-lg"></i></button>
+      </div>
+      <div class="grid grid-cols-2 gap-3 text-xs">
+        <div>
+          <label class="block font-bold text-slate-600 mb-1">時段名稱 (Shift) *</label>
+          <input type="text" id="sd-add-shift" placeholder="例如：上午更 / 午休更" list="sd-existing-shifts" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-indigo-500">
+          <datalist id="sd-existing-shifts"></datalist>
+        </div>
+        <div>
+          <label class="block font-bold text-slate-600 mb-1">開始時間 (HH:MM) *</label>
+          <input type="time" id="sd-add-start" value="08:00" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-indigo-500">
+        </div>
+      </div>
+      <div>
+        <label class="block text-xs font-bold text-slate-600 mb-1">崗位 / 地點 *</label>
+        <input type="text" id="sd-add-post" placeholder="例如：正門接待 / 禮堂入口" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-indigo-500">
+      </div>
+      <div>
+        <label class="block text-xs font-bold text-slate-600 mb-1">搜尋並選擇負責成員 (按住 Ctrl / Cmd 可複選) *</label>
+        <div class="relative mb-2">
+          <input type="text" id="sd-add-user-search" oninput="filterAddSDUserOptions()" placeholder="輸入姓名、Email 或 Team 關鍵字..." class="w-full border border-slate-300 rounded px-3 py-1.5 text-xs focus:ring-indigo-500 pl-8">
+          <i class="fa-solid fa-magnifying-glass absolute left-2.5 top-2.5 text-slate-400 text-xs"></i>
+        </div>
+        <select id="sd-add-users-select" multiple class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm h-36 focus:ring-indigo-500"></select>
+      </div>
+      <div class="flex justify-end space-x-2 pt-2 border-t">
+        <button onclick="closeModal('modal-add-sd-entry')" class="px-4 py-2 bg-slate-100 text-slate-600 text-xs font-bold rounded-lg">取消</button>
+        <button id="btn-submit-add-sd-entry" onclick="submitAddSpecialDutyEntry()" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg flex items-center space-x-1">
+          <span class="btn-text">確認新增</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: 編輯 SPECIAL DUTY 更表項目 -->
+  <div id="modal-edit-sd-entry" class="hidden fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-xl shadow-2xl max-w-md w-full p-6 space-y-4">
+      <div class="flex justify-between items-center border-b pb-2">
+        <h3 class="text-base font-bold text-slate-800">編輯 Special Duty 更表項目</h3>
+        <button onclick="closeModal('modal-edit-sd-entry')" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark text-lg"></i></button>
+      </div>
+      <input type="hidden" id="sd-edit-index">
+      <div class="grid grid-cols-2 gap-3 text-xs">
+        <div>
+          <label class="block font-bold text-slate-600 mb-1">時段名稱 (Shift) *</label>
+          <input type="text" id="sd-edit-shift" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-indigo-500">
+        </div>
+        <div>
+          <label class="block font-bold text-slate-600 mb-1">開始時間 (HH:MM) *</label>
+          <input type="time" id="sd-edit-start" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-indigo-500">
+        </div>
+      </div>
+      <div>
+        <label class="block text-xs font-bold text-slate-600 mb-1">崗位 / 地點 *</label>
+        <input type="text" id="sd-edit-post" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-indigo-500">
+      </div>
+      <div>
+        <label class="block text-xs font-bold text-slate-600 mb-1">負責成員 *</label>
+        <div class="relative mb-2">
+          <input type="text" id="sd-edit-user-search" oninput="filterEditSDUserOptions()" placeholder="輸入姓名、Email 或 Team 關鍵字..." class="w-full border border-slate-300 rounded px-3 py-1.5 text-xs focus:ring-indigo-500 pl-8">
+          <i class="fa-solid fa-magnifying-glass absolute left-2.5 top-2.5 text-slate-400 text-xs"></i>
+        </div>
+        <select id="sd-edit-user-select" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-indigo-500"></select>
+        <p class="text-[11px] text-amber-600 mt-1">若更換負責成員或時段名稱，原成員的該筆簽到紀錄將會同步清除。</p>
+      </div>
+      <div class="flex justify-end space-x-2 pt-2 border-t">
+        <button onclick="closeModal('modal-edit-sd-entry')" class="px-4 py-2 bg-slate-100 text-slate-600 text-xs font-bold rounded-lg">取消</button>
+        <button id="btn-submit-edit-sd-entry" onclick="submitEditSpecialDutyEntry()" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-lg flex items-center space-x-1">
+          <span class="btn-text">儲存變更</span>
         </button>
       </div>
     </div>
@@ -1234,15 +1317,18 @@
           name: u.name,
           team: u.team || 'Unassigned',
           role: u.role || 'Member',
-          present: 0,
-          late: 0,
-          absent: 0,
+          ownPresent: 0,          // 自身非代更常規準時次數（用於計算 Team 基準上限）
+          ownLate: 0,             // 自身非代更常規遲到次數
+          ownAbsent: 0,           // 自身非代更常規缺席次數
+          present: 0,             // 全部常規準時次數（含幫代更）
+          late: 0,                // 全部常規遲到次數（含幫代更）
+          absent: 0,              // 全部常規缺席次數（含幫代更）
           sdAssigned: 0,          // Special Duty 被指派次數
           sdPresent: 0,           // Special Duty 準時次數
           sdLate: 0,              // Special Duty 遲到次數
           sdAbsent: 0,            // Special Duty 缺席次數（含未點名）
-          coverCount: 0,          // 幫別人代更次數
-          coverRequestedCount: 0  // 請別人代更次數
+          coverCount: 0,          // 幫別人代更次數（分母 +1）
+          coverRequestedCount: 0  // 請別人代更次數（分母 -1）
         };
       });
 
@@ -1259,36 +1345,44 @@
 
         coverShiftSet.add(`${r.date}_${slotKey}_${coverEmailKey}`);
 
-        if (statsMap[coverEmailKey]) {
-          statsMap[coverEmailKey].coverCount++;
-        }
-        if (origEmailKey && origEmailKey !== coverEmailKey && statsMap[origEmailKey]) {
-          statsMap[origEmailKey].coverRequestedCount++;
+        if (origEmailKey && origEmailKey !== coverEmailKey) {
+          if (statsMap[coverEmailKey]) {
+            statsMap[coverEmailKey].coverCount++;
+          }
+          if (statsMap[origEmailKey]) {
+            statsMap[origEmailKey].coverRequestedCount++;
+          }
         }
       });
 
-      // 3. 統計本學年內僅限「非代更」的 Regular 自身常規出勤次數
+      // 3. 統計本學年內所有 Regular 出勤次數（自身更期 + 幫別人代更的班次皆計入分子）
       STATE.allAttendanceLogs.forEach(log => {
-        if ((log.taskType ?? 'Regular') !== 'Regular') return; // Regular 獨立於此階段累計
+        if ((log.taskType ?? 'Regular') !== 'Regular') return;
         const emailKey = (log.memberEmail ?? '').toLowerCase();
         if (!statsMap[emailKey]) return;
 
         const logAcadYear = calMap[log.date] || currentAcademicYear;
         if (currentAcademicYear && logAcadYear !== currentAcademicYear) return;
 
-        // 排除幫別人代更的紀錄，避免分子大於分母導致出席率 > 100%
         const logKey = `${log.date}_${(log.slotName ?? '').toLowerCase()}_${emailKey}`;
-        if (coverShiftSet.has(logKey)) return;
+        const isCoverShift = coverShiftSet.has(logKey);
 
-        if (log.status === 'Present') statsMap[emailKey].present++;
-        else if (log.status === 'Late') statsMap[emailKey].late++;
-        else if (log.status === 'Absent') statsMap[emailKey].absent++;
+        if (log.status === 'Present') {
+          statsMap[emailKey].present++;
+          if (!isCoverShift) statsMap[emailKey].ownPresent++;
+        } else if (log.status === 'Late') {
+          statsMap[emailKey].late++;
+          if (!isCoverShift) statsMap[emailKey].ownLate++;
+        } else if (log.status === 'Absent') {
+          statsMap[emailKey].absent++;
+          if (!isCoverShift) statsMap[emailKey].ownAbsent++;
+        }
       });
 
-      // 4. 計算各 Team 最高常規應到次數 (Team Regular 基準分母)
+      // 4. 計算各 Team 最高自身常規應到次數 (Team Regular 基準分母，排除代更班次以免重複疊加)
       const teamMaxMap = {};
       Object.values(statsMap).forEach(s => {
-        const ownRegularDuties = s.present + s.late + s.absent;
+        const ownRegularDuties = s.ownPresent + s.ownLate + s.ownAbsent;
         const currentMax = teamMaxMap[s.team] || 0;
         if (ownRegularDuties > currentMax) {
           teamMaxMap[s.team] = ownRegularDuties;
@@ -1325,10 +1419,10 @@
         });
       });
 
-      // 6. 合併 Regular 與 Special Duty 計算最終分母、分子與各項百分比
+      // 6. 合併 Regular（基準 - 請代更 + 幫代更）與 Special Duty 計算最終分母、分子與各項百分比
       return Object.values(statsMap).map(s => {
         const teamBaseMax = teamMaxMap[s.team] || 0;
-        const regularTotal = Math.max(0, teamBaseMax - s.coverRequestedCount);
+        const regularTotal = Math.max(0, teamBaseMax - s.coverRequestedCount + s.coverCount);
         const total = regularTotal + s.sdAssigned;
 
         const mergedPresent = s.present + s.sdPresent;
@@ -1383,17 +1477,20 @@
       rows.forEach(row => {
         const tr = document.createElement('tr');
         const fmtPct = (v) => row.total > 0 ? `${(v * 100).toFixed(1)}%` : '--';
-        const coverBadge = row.coverRequestedCount > 0
-          ? `<span class="ml-1 text-[10px] bg-indigo-50 text-indigo-600 px-1.5 py-0.5 rounded" title="常規基準 ${row.teamBaseMax} 次 − 請代更 ${row.coverRequestedCount} 次">-${row.coverRequestedCount}代更</span>`
+        const reqCoverBadge = row.coverRequestedCount > 0
+          ? `<span class="ml-1 text-[10px] bg-rose-50 text-rose-600 px-1.5 py-0.5 rounded" title="請人代更 −${row.coverRequestedCount} 次">-${row.coverRequestedCount}請代</span>`
+          : '';
+        const helpCoverBadge = row.coverCount > 0
+          ? `<span class="ml-1 text-[10px] bg-indigo-50 text-indigo-600 px-1.5 py-0.5 rounded" title="幫人代更 +${row.coverCount} 次">+${row.coverCount}幫代</span>`
           : '';
         const sdBadge = row.sdAssigned > 0
-          ? `<span class="ml-1 text-[10px] bg-amber-50 text-amber-700 px-1.5 py-0.5 rounded" title="含 Special Duty ${row.sdAssigned} 次">+${row.sdAssigned}SD</span>`
+          ? `<span class="ml-1 text-[10px] bg-amber-50 text-amber-700 px-1.5 py-0.5 rounded" title="含 Special Duty +${row.sdAssigned} 次">+${row.sdAssigned}SD</span>`
           : '';
 
         tr.innerHTML = `
           <td class="px-4 py-3 font-medium text-slate-800">${row.name}</td>
           <td class="px-4 py-3">${row.team}</td>
-          <td class="px-4 py-3 text-right font-mono">${row.total}${coverBadge}${sdBadge}</td>
+          <td class="px-4 py-3 text-right font-mono">${row.total}${reqCoverBadge}${helpCoverBadge}${sdBadge}</td>
           <td class="px-4 py-3 text-right text-emerald-700 font-semibold">${row.present}</td>
           <td class="px-4 py-3 text-right text-amber-600 font-semibold">${row.late}</td>
           <td class="px-4 py-3 text-right text-rose-600 font-semibold">${row.absent}</td>
@@ -1855,6 +1952,7 @@
     function populateSpecialDutyDropdown() {
       const select = document.getElementById('sd-event-select');
       const delBtn = document.getElementById('btn-delete-sd-event');
+      const addEntryBtn = document.getElementById('btn-add-sd-entry');
       if (!select) return;
 
       const prevVal = select.value;
@@ -1863,6 +1961,7 @@
       if (STATE.specialDuties.length === 0) {
         select.innerHTML = '<option value="">-- 尚無 Special Duty 更表 --</option>';
         if (delBtn) delBtn.classList.add('hidden');
+        if (addEntryBtn) addEntryBtn.classList.add('hidden');
         renderSpecialDutyTable();
         return;
       }
@@ -1887,6 +1986,10 @@
         if (isLeader && select.value) delBtn.classList.remove('hidden');
         else delBtn.classList.add('hidden');
       }
+      if (addEntryBtn) {
+        if (isLeader && select.value) addEntryBtn.classList.remove('hidden');
+        else addEntryBtn.classList.add('hidden');
+      }
 
       onSpecialDutyEventChange();
     }
@@ -1895,6 +1998,7 @@
       const eventId = document.getElementById('sd-event-select').value;
       const shiftFilter = document.getElementById('sd-shift-filter');
       const metaEl = document.getElementById('sd-event-meta');
+      const prevShift = shiftFilter.value;
       shiftFilter.innerHTML = '<option value="ALL">顯示所有時段</option>';
 
       const ev = STATE.specialDuties.find(e => e.eventId === eventId);
@@ -1912,6 +2016,9 @@
         opt.textContent = s;
         shiftFilter.appendChild(opt);
       });
+      if (prevShift && (prevShift === 'ALL' || shifts.includes(prevShift))) {
+        shiftFilter.value = prevShift;
+      }
 
       renderSpecialDutyTable();
     }
@@ -1924,18 +2031,23 @@
       tbody.innerHTML = '';
 
       const ev = STATE.specialDuties.find(e => e.eventId === eventId);
-      if (!ev || !ev.entries || ev.entries.length === 0) {
+      if (!ev) {
         tbody.innerHTML = '<tr><td colspan="7" class="px-4 py-8 text-center text-slate-400">請先選擇或匯入 Special Duty 更表</td></tr>';
         return;
       }
+      if (!ev.entries || ev.entries.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="7" class="px-4 py-8 text-center text-slate-400">此更表目前無項目，請點擊右上方「新增更表項目」加入人員</td></tr>';
+        return;
+      }
 
-      const entries = shiftFilter === 'ALL'
-        ? ev.entries
-        : ev.entries.filter(item => item.shiftName === shiftFilter);
+      // 保留原始 index 以便精準編輯或刪除單筆項目
+      const indexedEntries = ev.entries
+        .map((entry, idx) => ({ entry, originalIndex: idx }))
+        .filter(({ entry }) => shiftFilter === 'ALL' || entry.shiftName === shiftFilter);
 
       const isLeader = STATE.currentUser && (STATE.currentUser.role === 'Admin' || STATE.currentUser.role === 'Leader');
 
-      entries.forEach(entry => {
+      indexedEntries.forEach(({ entry, originalIndex }) => {
         const log = STATE.allAttendanceLogs.find(l =>
           l.taskType === 'SpecialDuty' &&
           l.eventId === ev.eventId &&
@@ -1955,12 +2067,12 @@
         const displayName = userObj ? userObj.name : (entry.memberName || entry.memberEmail);
         const displayTeam = userObj ? userObj.team : (entry.dutyTeam || '--');
 
-        const safeEmail = String(entry.memberEmail ?? '').replace(/'/g, "\\'");
-        const safeName = String(displayName ?? '').replace(/'/g, "\\'");
-        const safeTeam = String(displayTeam ?? '').replace(/'/g, "\\'");
-        const safeShift = String(entry.shiftName ?? '').replace(/'/g, "\\'");
-        const safePost = String(entry.post ?? '').replace(/'/g, "\\'");
-        const safeStart = String(entry.startTime ?? '').replace(/'/g, "\\'");
+        const safeEmail = String(entry.memberEmail ?? '').replace(/'/g, "\'");
+        const safeName = String(displayName ?? '').replace(/'/g, "\'");
+        const safeTeam = String(displayTeam ?? '').replace(/'/g, "\'");
+        const safeShift = String(entry.shiftName ?? '').replace(/'/g, "\'");
+        const safePost = String(entry.post ?? '').replace(/'/g, "\'");
+        const safeStart = String(entry.startTime ?? '').replace(/'/g, "\'");
 
         const tr = document.createElement('tr');
         tr.innerHTML = `
@@ -1970,15 +2082,307 @@
           <td class="px-4 py-3 font-medium text-slate-800">${displayName}</td>
           <td class="px-4 py-3">${displayTeam}</td>
           <td class="px-4 py-3">${statusBadge}</td>
-          <td class="px-4 py-3 text-right space-x-1">
+          <td class="px-4 py-3 text-right space-x-1 whitespace-nowrap">
             ${isLeader ? `
               <button onclick="handleSpecialDutyCheckIn('${ev.eventId}', '${ev.date}', '${safeShift}', '${safeStart}', '${safeEmail}', '${safeTeam}', '${safePost}')" class="bg-emerald-500 hover:bg-emerald-600 text-white text-xs px-2.5 py-1 rounded shadow">簽到</button>
               <button onclick="openSpecialDutyOverrideModal('${ev.eventId}', '${ev.date}', '${safeShift}', '${safeStart}', '${safeName}', '${safeEmail}', '${safeTeam}', '${safePost}')" class="bg-amber-50 hover:bg-amber-100 text-amber-700 text-xs px-2 py-1 rounded">補交/覆寫</button>
+              <button onclick="openEditSpecialDutyEntryModal(${originalIndex})" class="bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs px-2 py-1 rounded" title="編輯此項目"><i class="fa-solid fa-pen-to-square"></i></button>
+              <button onclick="deleteSpecialDutyEntry(${originalIndex})" class="bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs px-2 py-1 rounded" title="刪除此項目"><i class="fa-solid fa-trash-can"></i></button>
             ` : '--'}
           </td>
         `;
         tbody.appendChild(tr);
       });
+    }
+
+    // --- 手動新增 / 編輯 / 刪除 Special Duty 項目 ---
+    function openAddSpecialDutyEntryModal() {
+      const eventId = document.getElementById('sd-event-select').value;
+      const ev = STATE.specialDuties.find(e => e.eventId === eventId);
+      if (!ev) return;
+
+      const datalist = document.getElementById('sd-existing-shifts');
+      datalist.innerHTML = '';
+      const shifts = [...new Set(ev.entries.map(i => i.shiftName))].filter(Boolean);
+      shifts.forEach(s => {
+        const opt = document.createElement('option');
+        opt.value = s;
+        datalist.appendChild(opt);
+      });
+
+      document.getElementById('sd-add-shift').value = shifts[0] || '';
+      document.getElementById('sd-add-start').value = ev.entries[0]?.startTime || '08:00';
+      document.getElementById('sd-add-post').value = '';
+      document.getElementById('sd-add-user-search').value = '';
+      filterAddSDUserOptions();
+      document.getElementById('modal-add-sd-entry').classList.remove('hidden');
+    }
+
+    function filterAddSDUserOptions() {
+      const select = document.getElementById('sd-add-users-select');
+      const keyword = (document.getElementById('sd-add-user-search')?.value || '').trim().toLowerCase();
+      const selectedSet = new Set(Array.from(select.selectedOptions).map(o => o.value));
+      select.innerHTML = '';
+
+      const filtered = STATE.allUsers.filter(u => {
+        if (!keyword) return true;
+        return (u.name || '').toLowerCase().includes(keyword) ||
+               (u.email || '').toLowerCase().includes(keyword) ||
+               (u.team || '').toLowerCase().includes(keyword);
+      });
+
+      filtered.forEach(u => {
+        const opt = document.createElement('option');
+        opt.value = u.email;
+        opt.textContent = `${u.name} (${u.team || 'Unassigned'})`;
+        if (selectedSet.has(u.email)) opt.selected = true;
+        select.appendChild(opt);
+      });
+    }
+
+    async function submitAddSpecialDutyEntry() {
+      const eventId = document.getElementById('sd-event-select').value;
+      const shiftName = document.getElementById('sd-add-shift').value.trim();
+      const startTime = document.getElementById('sd-add-start').value.trim();
+      const post = document.getElementById('sd-add-post').value.trim();
+      const select = document.getElementById('sd-add-users-select');
+      const selectedEmails = Array.from(select.selectedOptions).map(o => o.value);
+
+      if (!eventId || !shiftName || !startTime || !post || selectedEmails.length === 0) {
+        showSaveStatus('請完整填寫時段、開始時間、崗位並至少選擇一位成員');
+        return;
+      }
+
+      setButtonLoading('btn-submit-add-sd-entry', true, '新增中...');
+      setSyncStatus(true, '新增更表項目...');
+
+      try {
+        const newEntries = selectedEmails.map(email => {
+          const u = STATE.allUsers.find(user => (user.email ?? '').toLowerCase() === email.toLowerCase());
+          return {
+            shiftName,
+            startTime,
+            post,
+            memberEmail: u ? u.email : email,
+            memberName: u ? u.name : email,
+            dutyTeam: u ? (u.team || 'Unassigned') : 'Unassigned'
+          };
+        });
+
+        const updatedList = await ghWriteJSON('data/special_duties.json', (list) => {
+          return list.map(ev => {
+            if (ev.eventId !== eventId) return ev;
+            return {
+              ...ev,
+              entries: [...(ev.entries || []), ...newEntries]
+            };
+          });
+        }, `Add ${newEntries.length} entry(s) to Special Duty ${eventId}`);
+
+        STATE.specialDuties = updatedList;
+        setButtonLoading('btn-submit-add-sd-entry', false);
+        closeModal('modal-add-sd-entry');
+        onSpecialDutyEventChange();
+        setSyncStatus(false, '已同步');
+        showSaveStatus(`已成功新增 ${newEntries.length} 筆更表項目`);
+      } catch (err) {
+        setButtonLoading('btn-submit-add-sd-entry', false);
+        setSyncStatus(false, '新增失敗');
+        showNetworkErrorModal(err.message, submitAddSpecialDutyEntry);
+      }
+    }
+
+    function openEditSpecialDutyEntryModal(entryIndex) {
+      const eventId = document.getElementById('sd-event-select').value;
+      const ev = STATE.specialDuties.find(e => e.eventId === eventId);
+      if (!ev || !ev.entries[entryIndex]) return;
+
+      const item = ev.entries[entryIndex];
+      document.getElementById('sd-edit-index').value = entryIndex;
+      document.getElementById('sd-edit-shift').value = item.shiftName || '';
+      document.getElementById('sd-edit-start').value = item.startTime || '08:00';
+      document.getElementById('sd-edit-post').value = item.post || '';
+      document.getElementById('sd-edit-user-search').value = '';
+      filterEditSDUserOptions(item.memberEmail);
+      document.getElementById('modal-edit-sd-entry').classList.remove('hidden');
+    }
+
+    function filterEditSDUserOptions(preselectEmail) {
+      const select = document.getElementById('sd-edit-user-select');
+      const keyword = (document.getElementById('sd-edit-user-search')?.value || '').trim().toLowerCase();
+      const currentVal = preselectEmail || select.value;
+      select.innerHTML = '';
+
+      const filtered = STATE.allUsers.filter(u => {
+        if (!keyword) return true;
+        return (u.name || '').toLowerCase().includes(keyword) ||
+               (u.email || '').toLowerCase().includes(keyword) ||
+               (u.team || '').toLowerCase().includes(keyword);
+      });
+
+      let foundSelected = false;
+      filtered.forEach(u => {
+        const opt = document.createElement('option');
+        opt.value = u.email;
+        opt.textContent = `${u.name} (${u.team || 'Unassigned'})`;
+        if (currentVal && u.email.toLowerCase() === currentVal.toLowerCase()) {
+          opt.selected = true;
+          foundSelected = true;
+        }
+        select.appendChild(opt);
+      });
+
+      if (!foundSelected && currentVal && !keyword) {
+        const fallbackOpt = document.createElement('option');
+        fallbackOpt.value = currentVal;
+        fallbackOpt.textContent = currentVal;
+        fallbackOpt.selected = true;
+        select.appendChild(fallbackOpt);
+      }
+    }
+
+    async function submitEditSpecialDutyEntry() {
+      const eventId = document.getElementById('sd-event-select').value;
+      const entryIndex = Number(document.getElementById('sd-edit-index').value);
+      const newShift = document.getElementById('sd-edit-shift').value.trim();
+      const newStart = document.getElementById('sd-edit-start').value.trim();
+      const newPost = document.getElementById('sd-edit-post').value.trim();
+      const newEmail = document.getElementById('sd-edit-user-select').value;
+
+      if (!eventId || isNaN(entryIndex) || !newShift || !newStart || !newPost || !newEmail) {
+        showSaveStatus('請完整填寫所有欄位');
+        return;
+      }
+
+      const ev = STATE.specialDuties.find(e => e.eventId === eventId);
+      if (!ev || !ev.entries[entryIndex]) return;
+      const oldEntry = { ...ev.entries[entryIndex] };
+
+      const matchedUser = STATE.allUsers.find(u => (u.email ?? '').toLowerCase() === newEmail.toLowerCase());
+      const updatedEntry = {
+        shiftName: newShift,
+        startTime: newStart,
+        post: newPost,
+        memberEmail: matchedUser ? matchedUser.email : newEmail,
+        memberName: matchedUser ? matchedUser.name : newEmail,
+        dutyTeam: matchedUser ? (matchedUser.team || 'Unassigned') : (oldEntry.dutyTeam || 'Unassigned')
+      };
+
+      setButtonLoading('btn-submit-edit-sd-entry', true, '儲存中...');
+      setSyncStatus(true, '更新更表項目...');
+
+      try {
+        const updatedList = await ghWriteJSON('data/special_duties.json', (list) => {
+          return list.map(item => {
+            if (item.eventId !== eventId) return item;
+            const nextEntries = [...item.entries];
+            nextEntries[entryIndex] = updatedEntry;
+            return { ...item, entries: nextEntries };
+          });
+        }, `Edit Special Duty entry in ${eventId}`);
+
+        STATE.specialDuties = updatedList;
+
+        // 若人員或時段變更，移除舊成員該筆簽到紀錄；若僅修改崗位則同步更新簽到紀錄的崗位名稱
+        const identityChanged =
+          (oldEntry.memberEmail ?? '').toLowerCase() !== updatedEntry.memberEmail.toLowerCase() ||
+          (oldEntry.shiftName ?? '').toLowerCase() !== updatedEntry.shiftName.toLowerCase();
+
+        const hasRelatedLog = STATE.allAttendanceLogs.some(l =>
+          l.taskType === 'SpecialDuty' &&
+          l.eventId === eventId &&
+          (l.slotName ?? '').toLowerCase() === (oldEntry.shiftName ?? '').toLowerCase() &&
+          (l.memberEmail ?? '').toLowerCase() === (oldEntry.memberEmail ?? '').toLowerCase()
+        );
+
+        if (hasRelatedLog) {
+          const updatedLogs = await ghWriteJSON('data/attendance_logs.json', (logs) => {
+            if (identityChanged) {
+              return logs.filter(l => !(
+                l.taskType === 'SpecialDuty' &&
+                l.eventId === eventId &&
+                (l.slotName ?? '').toLowerCase() === (oldEntry.shiftName ?? '').toLowerCase() &&
+                (l.memberEmail ?? '').toLowerCase() === (oldEntry.memberEmail ?? '').toLowerCase()
+              ));
+            } else {
+              return logs.map(l => {
+                if (
+                  l.taskType === 'SpecialDuty' &&
+                  l.eventId === eventId &&
+                  (l.slotName ?? '').toLowerCase() === (oldEntry.shiftName ?? '').toLowerCase() &&
+                  (l.memberEmail ?? '').toLowerCase() === (oldEntry.memberEmail ?? '').toLowerCase()
+                ) {
+                  return { ...l, assignedFloor: updatedEntry.post };
+                }
+                return l;
+              });
+            }
+          }, `Sync Special Duty attendance log on edit (${eventId})`);
+          STATE.allAttendanceLogs = updatedLogs;
+          STATE.currentAttendanceLogs = updatedLogs.filter(l => l.date === STATE.today);
+        }
+
+        setButtonLoading('btn-submit-edit-sd-entry', false);
+        closeModal('modal-edit-sd-entry');
+        onSpecialDutyEventChange();
+        setSyncStatus(false, '已同步');
+        showSaveStatus('更表項目已更新');
+      } catch (err) {
+        setButtonLoading('btn-submit-edit-sd-entry', false);
+        setSyncStatus(false, '更新失敗');
+        showNetworkErrorModal(err.message, submitEditSpecialDutyEntry);
+      }
+    }
+
+    async function deleteSpecialDutyEntry(entryIndex) {
+      const eventId = document.getElementById('sd-event-select').value;
+      const ev = STATE.specialDuties.find(e => e.eventId === eventId);
+      if (!ev || !ev.entries[entryIndex]) return;
+
+      const targetEntry = ev.entries[entryIndex];
+      const displayName = getUserName(targetEntry.memberEmail);
+      if (!confirm(`確定要從此更表移除「${displayName} (${targetEntry.shiftName} - ${targetEntry.post})」嗎？
+若該成員已有簽到紀錄，將會一併清除。`)) return;
+
+      setSyncStatus(true, '移除項目中...');
+      try {
+        const updatedList = await ghWriteJSON('data/special_duties.json', (list) => {
+          return list.map(item => {
+            if (item.eventId !== eventId) return item;
+            const nextEntries = item.entries.filter((_, idx) => idx !== entryIndex);
+            return { ...item, entries: nextEntries };
+          });
+        }, `Remove Special Duty entry: ${targetEntry.memberEmail} from ${eventId}`);
+
+        STATE.specialDuties = updatedList;
+
+        // 同步清理對應的簽到紀錄（僅當同一活動與時段內已無該成員的其他崗位時）
+        const updatedEvent = updatedList.find(e => e.eventId === eventId);
+        const stillAssignedSameShift = updatedEvent?.entries.some(e =>
+          (e.shiftName ?? '').toLowerCase() === (targetEntry.shiftName ?? '').toLowerCase() &&
+          (e.memberEmail ?? '').toLowerCase() === (targetEntry.memberEmail ?? '').toLowerCase()
+        );
+
+        if (!stillAssignedSameShift) {
+          const updatedLogs = await ghWriteJSON('data/attendance_logs.json', (logs) => {
+            return logs.filter(l => !(
+              l.taskType === 'SpecialDuty' &&
+              l.eventId === eventId &&
+              (l.slotName ?? '').toLowerCase() === (targetEntry.shiftName ?? '').toLowerCase() &&
+              (l.memberEmail ?? '').toLowerCase() === (targetEntry.memberEmail ?? '').toLowerCase()
+            ));
+          }, `Clean up attendance log for removed Special Duty entry`);
+          STATE.allAttendanceLogs = updatedLogs;
+          STATE.currentAttendanceLogs = updatedLogs.filter(l => l.date === STATE.today);
+        }
+
+        onSpecialDutyEventChange();
+        setSyncStatus(false, '已同步');
+        showSaveStatus('已移除更表項目');
+      } catch (err) {
+        setSyncStatus(false, '移除失敗');
+        showNetworkErrorModal(err.message, () => deleteSpecialDutyEntry(entryIndex));
+      }
     }
 
     function calculateStatusByStartTime(startTimeStr, checkInTimeStr) {
