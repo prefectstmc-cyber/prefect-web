@@ -1307,16 +1307,20 @@
       const calMap = {};
       STATE.allCalendar.forEach(c => { calMap[c.date] = c.academicYear; });
 
-      // 1. 初始化非 Admin 成員資料結構
+      // 建立姓名與 Email 雙向索引（自動去除前後空白與大小寫差異）
+      const nameToEmailMap = {};
       const statsMap = {};
       STATE.allUsers.forEach(u => {
+        const cleanEmail = (u.email ?? '').trim().toLowerCase();
+        const cleanName = (u.name ?? '').trim().toLowerCase();
+        if (cleanEmail && cleanName) nameToEmailMap[cleanName] = cleanEmail;
+
         if ((u.role ?? '').trim().toLowerCase() === 'admin') return; // Admin 不用計算出席率
-        const emailKey = (u.email ?? '').toLowerCase();
-        statsMap[emailKey] = {
-          email: emailKey,
-          name: u.name,
-          team: u.team || 'Unassigned',
-          role: u.role || 'Member',
+        statsMap[cleanEmail] = {
+          email: cleanEmail,
+          name: (u.name ?? '').trim(),
+          team: (u.team ?? '').trim() || 'Unassigned',
+          role: (u.role ?? '').trim() || 'Member',
           ownPresent: 0,          // 自身非代更常規準時次數（用於計算 Team 基準上限）
           ownLate: 0,             // 自身非代更常規遲到次數
           ownAbsent: 0,           // 自身非代更常規缺席次數
@@ -1332,16 +1336,30 @@
         };
       });
 
+      const resolveMemberKey = (rawVal) => {
+        const cleaned = String(rawVal ?? '').trim().toLowerCase();
+        if (!cleaned) return '';
+        if (statsMap[cleaned]) return cleaned;
+        if (nameToEmailMap[cleaned] && statsMap[nameToEmailMap[cleaned]]) return nameToEmailMap[cleaned];
+        // 若儲存的是本地帳號前綴（例如 s231121），嘗試比對 @ 之前的部分
+        const prefixMatch = Object.keys(statsMap).find(em => em.split('@')[0] === cleaned);
+        return prefixMatch || cleaned;
+      };
+
       // 2. 統計本學年內的代更紀錄（區分代更者與請代更者，並建立代更班次索引）
       const coverShiftSet = new Set();
       STATE.allDailyRoster.forEach(r => {
-        if (!r.isShiftCover) return;
+        const isCoverFlag = r.isShiftCover === true || String(r.isShiftCover ?? '').trim().toLowerCase() === 'true';
+        const rawCover = (r.memberEmail ?? '').trim().toLowerCase();
+        const rawOrig = (r.originalMemberEmail ?? '').trim().toLowerCase();
+        if (!isCoverFlag && (!rawOrig || rawOrig === rawCover)) return;
+
         const rosterAcadYear = calMap[r.date] || currentAcademicYear;
         if (currentAcademicYear && rosterAcadYear !== currentAcademicYear) return;
 
-        const coverEmailKey = (r.memberEmail ?? '').toLowerCase();
-        const origEmailKey = (r.originalMemberEmail ?? '').toLowerCase();
-        const slotKey = (r.slotName ?? '').toLowerCase();
+        const coverEmailKey = resolveMemberKey(r.memberEmail);
+        const origEmailKey = resolveMemberKey(r.originalMemberEmail);
+        const slotKey = (r.slotName ?? '').trim().toLowerCase();
 
         coverShiftSet.add(`${r.date}_${slotKey}_${coverEmailKey}`);
 
@@ -1358,13 +1376,13 @@
       // 3. 統計本學年內所有 Regular 出勤次數（自身更期 + 幫別人代更的班次皆計入分子）
       STATE.allAttendanceLogs.forEach(log => {
         if ((log.taskType ?? 'Regular') !== 'Regular') return;
-        const emailKey = (log.memberEmail ?? '').toLowerCase();
+        const emailKey = resolveMemberKey(log.memberEmail);
         if (!statsMap[emailKey]) return;
 
         const logAcadYear = calMap[log.date] || currentAcademicYear;
         if (currentAcademicYear && logAcadYear !== currentAcademicYear) return;
 
-        const logKey = `${log.date}_${(log.slotName ?? '').toLowerCase()}_${emailKey}`;
+        const logKey = `${log.date}_${(log.slotName ?? '').trim().toLowerCase()}_${emailKey}`;
         const isCoverShift = coverShiftSet.has(logKey);
 
         if (log.status === 'Present') {
