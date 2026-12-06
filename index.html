@@ -287,8 +287,8 @@
       <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
         <div class="p-4 border-b border-slate-200 flex flex-wrap justify-between items-center gap-3">
           <div>
-            <h2 class="font-bold text-slate-800 text-base">團隊考勤數據分析 (本學年 · 僅計 Regular 常規更期)</h2>
-            <p class="text-xs text-slate-500">應到次數(分母) = 所屬 Team 最高常規更數 − 個人請人代更次數 ｜ 總出席率 = (準時 + 遲到) ÷ 應到次數</p>
+            <h2 class="font-bold text-slate-800 text-base">團隊考勤數據分析 (本學年 · 含 Regular 常規更與 Special Duty)</h2>
+            <p class="text-xs text-slate-500">應到次數(分母) = (所屬 Team 最高常規更數 − 個人請代更次數) + 個人 Special Duty 指派次數 ｜ 未點名計為缺席</p>
           </div>
           <div class="flex flex-wrap items-center gap-2">
             <select id="analytics-team-filter" onchange="loadAnalytics()" class="bg-slate-50 border border-slate-300 text-slate-800 text-xs rounded-lg px-3 py-2 focus:ring-indigo-500">
@@ -1237,6 +1237,10 @@
           present: 0,
           late: 0,
           absent: 0,
+          sdAssigned: 0,          // Special Duty 被指派次數
+          sdPresent: 0,           // Special Duty 準時次數
+          sdLate: 0,              // Special Duty 遲到次數
+          sdAbsent: 0,            // Special Duty 缺席次數（含未點名）
           coverCount: 0,          // 幫別人代更次數
           coverRequestedCount: 0  // 請別人代更次數
         };
@@ -1265,7 +1269,7 @@
 
       // 3. 統計本學年內僅限「非代更」的 Regular 自身常規出勤次數
       STATE.allAttendanceLogs.forEach(log => {
-        if ((log.taskType ?? 'Regular') !== 'Regular') return; // 僅計 Regular，排除 SpecialDuty 與 Adhoc
+        if ((log.taskType ?? 'Regular') !== 'Regular') return; // Regular 獨立於此階段累計
         const emailKey = (log.memberEmail ?? '').toLowerCase();
         if (!statsMap[emailKey]) return;
 
@@ -1281,7 +1285,7 @@
         else if (log.status === 'Absent') statsMap[emailKey].absent++;
       });
 
-      // 4. 計算各 Team 最高常規應到次數 (Team 基準分母)
+      // 4. 計算各 Team 最高常規應到次數 (Team Regular 基準分母)
       const teamMaxMap = {};
       Object.values(statsMap).forEach(s => {
         const ownRegularDuties = s.present + s.late + s.absent;
@@ -1291,19 +1295,59 @@
         }
       });
 
-      // 5. 套用最終分母（Team 最大值 - 個人請代更次數）並計算各項百分比
+      // 5. 統計本學年內 Special Duty 個人被指派更數與出勤狀態（方案 1A：個人指派制；未點名計為缺席且分母 +1）
+      STATE.specialDuties.forEach(ev => {
+        const evAcadYear = calMap[ev.date] || currentAcademicYear;
+        if (currentAcademicYear && evAcadYear !== currentAcademicYear) return;
+        if (!Array.isArray(ev.entries)) return;
+
+        ev.entries.forEach(entry => {
+          const emailKey = (entry.memberEmail ?? '').trim().toLowerCase();
+          if (!statsMap[emailKey]) return;
+
+          statsMap[emailKey].sdAssigned++;
+
+          const matchedLog = STATE.allAttendanceLogs.find(l =>
+            l.taskType === 'SpecialDuty' &&
+            l.eventId === ev.eventId &&
+            (l.slotName ?? '').trim().toLowerCase() === (entry.shiftName ?? '').trim().toLowerCase() &&
+            (l.memberEmail ?? '').trim().toLowerCase() === emailKey
+          );
+
+          if (matchedLog) {
+            if (matchedLog.status === 'Present') statsMap[emailKey].sdPresent++;
+            else if (matchedLog.status === 'Late') statsMap[emailKey].sdLate++;
+            else statsMap[emailKey].sdAbsent++;
+          } else {
+            // 未點名視為缺席（分母 +1、分子不加分）
+            statsMap[emailKey].sdAbsent++;
+          }
+        });
+      });
+
+      // 6. 合併 Regular 與 Special Duty 計算最終分母、分子與各項百分比
       return Object.values(statsMap).map(s => {
         const teamBaseMax = teamMaxMap[s.team] || 0;
-        const total = Math.max(0, teamBaseMax - s.coverRequestedCount);
-        const punctualityRate = total > 0 ? (s.present / total) : 0;
-        const attendanceRate = total > 0 ? ((s.present + s.late) / total) : 0;
-        const lateRate = total > 0 ? (s.late / total) : 0;
-        const absentRate = total > 0 ? (s.absent / total) : 0;
+        const regularTotal = Math.max(0, teamBaseMax - s.coverRequestedCount);
+        const total = regularTotal + s.sdAssigned;
+
+        const mergedPresent = s.present + s.sdPresent;
+        const mergedLate = s.late + s.sdLate;
+        const mergedAbsent = s.absent + s.sdAbsent;
+
+        const punctualityRate = total > 0 ? (mergedPresent / total) : 0;
+        const attendanceRate = total > 0 ? ((mergedPresent + mergedLate) / total) : 0;
+        const lateRate = total > 0 ? (mergedLate / total) : 0;
+        const absentRate = total > 0 ? (mergedAbsent / total) : 0;
 
         return {
           ...s,
           teamBaseMax,
+          regularTotal,
           total,
+          present: mergedPresent,
+          late: mergedLate,
+          absent: mergedAbsent,
           punctualityRate,
           attendanceRate,
           lateRate,
@@ -1340,13 +1384,16 @@
         const tr = document.createElement('tr');
         const fmtPct = (v) => row.total > 0 ? `${(v * 100).toFixed(1)}%` : '--';
         const coverBadge = row.coverRequestedCount > 0
-          ? `<span class="ml-1 text-[10px] bg-indigo-50 text-indigo-600 px-1.5 py-0.5 rounded" title="Team基準 ${row.teamBaseMax} 次 − 請代更 ${row.coverRequestedCount} 次">-${row.coverRequestedCount}代更</span>`
+          ? `<span class="ml-1 text-[10px] bg-indigo-50 text-indigo-600 px-1.5 py-0.5 rounded" title="常規基準 ${row.teamBaseMax} 次 − 請代更 ${row.coverRequestedCount} 次">-${row.coverRequestedCount}代更</span>`
+          : '';
+        const sdBadge = row.sdAssigned > 0
+          ? `<span class="ml-1 text-[10px] bg-amber-50 text-amber-700 px-1.5 py-0.5 rounded" title="含 Special Duty ${row.sdAssigned} 次">+${row.sdAssigned}SD</span>`
           : '';
 
         tr.innerHTML = `
           <td class="px-4 py-3 font-medium text-slate-800">${row.name}</td>
           <td class="px-4 py-3">${row.team}</td>
-          <td class="px-4 py-3 text-right font-mono">${row.total}${coverBadge}</td>
+          <td class="px-4 py-3 text-right font-mono">${row.total}${coverBadge}${sdBadge}</td>
           <td class="px-4 py-3 text-right text-emerald-700 font-semibold">${row.present}</td>
           <td class="px-4 py-3 text-right text-amber-600 font-semibold">${row.late}</td>
           <td class="px-4 py-3 text-right text-rose-600 font-semibold">${row.absent}</td>
