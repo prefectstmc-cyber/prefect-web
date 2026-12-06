@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>領袖生點名與考勤管理系統</title>
+  <link rel="icon" href="data:,">
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
@@ -788,7 +789,7 @@
       return JSON.parse(contentStr);
     }
 
-    async function ghWriteJSON(path, mutateFn, commitMsg, maxRetries = 4) {
+    async function ghWriteJSON(path, mutateFn, commitMsg, maxRetries = 12) {
       for (let attempt = 0; attempt < maxRetries; attempt++) {
         const latestData = await ghReadJSON(path, []);
         const updatedData = mutateFn(latestData);
@@ -819,7 +820,8 @@
         }
 
         if (res.status === 409) {
-          await new Promise(r => setTimeout(r, 300 + Math.random() * 400));
+          const backoff = Math.min(2500, 300 * Math.pow(1.3, attempt)) + Math.random() * 400;
+          await new Promise(r => setTimeout(r, backoff));
           continue;
         }
         if (res.status === 403 || res.status === 404) {
@@ -1240,7 +1242,8 @@
         };
       });
 
-      // 2. 統計本學年內的代更紀錄（區分代更者與請代更者）
+      // 2. 統計本學年內的代更紀錄（區分代更者與請代更者，並建立代更班次索引）
+      const coverShiftSet = new Set();
       STATE.allDailyRoster.forEach(r => {
         if (!r.isShiftCover) return;
         const rosterAcadYear = calMap[r.date] || currentAcademicYear;
@@ -1248,6 +1251,9 @@
 
         const coverEmailKey = (r.memberEmail ?? '').toLowerCase();
         const origEmailKey = (r.originalMemberEmail ?? '').toLowerCase();
+        const slotKey = (r.slotName ?? '').toLowerCase();
+
+        coverShiftSet.add(`${r.date}_${slotKey}_${coverEmailKey}`);
 
         if (statsMap[coverEmailKey]) {
           statsMap[coverEmailKey].coverCount++;
@@ -1257,7 +1263,7 @@
         }
       });
 
-      // 3. 統計本學年內僅限 Regular 類型的出勤次數
+      // 3. 統計本學年內僅限「非代更」的 Regular 自身常規出勤次數
       STATE.allAttendanceLogs.forEach(log => {
         if ((log.taskType ?? 'Regular') !== 'Regular') return; // 僅計 Regular，排除 SpecialDuty 與 Adhoc
         const emailKey = (log.memberEmail ?? '').toLowerCase();
@@ -1266,15 +1272,19 @@
         const logAcadYear = calMap[log.date] || currentAcademicYear;
         if (currentAcademicYear && logAcadYear !== currentAcademicYear) return;
 
+        // 排除幫別人代更的紀錄，避免分子大於分母導致出席率 > 100%
+        const logKey = `${log.date}_${(log.slotName ?? '').toLowerCase()}_${emailKey}`;
+        if (coverShiftSet.has(logKey)) return;
+
         if (log.status === 'Present') statsMap[emailKey].present++;
         else if (log.status === 'Late') statsMap[emailKey].late++;
         else if (log.status === 'Absent') statsMap[emailKey].absent++;
       });
 
-      // 4. 計算各 Team 不計「幫人代更」後的最大常規應到次數 (Team 基準分母)
+      // 4. 計算各 Team 最高常規應到次數 (Team 基準分母)
       const teamMaxMap = {};
       Object.values(statsMap).forEach(s => {
-        const ownRegularDuties = Math.max(0, (s.present + s.late + s.absent) - s.coverCount);
+        const ownRegularDuties = s.present + s.late + s.absent;
         const currentMax = teamMaxMap[s.team] || 0;
         if (ownRegularDuties > currentMax) {
           teamMaxMap[s.team] = ownRegularDuties;
