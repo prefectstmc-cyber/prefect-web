@@ -330,8 +330,31 @@
       </div>
     </div>
 
-    <!-- TAB 5: ADMIN 系統設定 (開學快速匯入) -->
+    <!-- TAB 5: ADMIN 系統設定 (開學快速匯入與資料遷移) -->
     <div id="sec-admin-settings" class="hidden space-y-6">
+
+      <!-- 0. 舊版單檔資料一鍵遷移至按月分檔 -->
+      <div class="bg-amber-50/70 p-5 rounded-xl shadow-sm border border-amber-200 space-y-3">
+        <div class="flex flex-wrap justify-between items-center gap-3">
+          <div>
+            <h2 class="font-bold text-amber-900 text-base flex items-center space-x-2">
+              <i class="fa-solid fa-boxes-packing text-amber-600"></i>
+              <span>0. 舊版單檔資料遷移至「按月分檔」結構</span>
+            </h2>
+            <p class="text-xs text-amber-800 mt-0.5">
+              系統已升級為按月分檔（<code class="bg-amber-100 px-1 rounded">data/logs/YYYY-MM.json</code> 與 <code class="bg-amber-100 px-1 rounded">data/roster/YYYY-MM.json</code>），大幅減少多人同步衝突與載入時間。
+              在遷移前，系統仍會自動向下相容讀取舊檔。點擊右側按鈕可一次將舊檔拆分並清空舊檔。
+            </p>
+          </div>
+          <button id="btn-migrate-legacy" onclick="runLegacyDataMigration()" class="bg-amber-600 hover:bg-amber-700 text-white font-bold px-4 py-2 rounded-lg text-xs shadow transition flex items-center space-x-1.5">
+            <i class="fa-solid fa-wand-magic-sparkles"></i>
+            <span class="btn-text">一鍵遷移舊資料至按月分檔</span>
+          </button>
+        </div>
+        <div id="admin-migration-status" class="text-xs text-amber-800 bg-white/80 px-3 py-2 rounded-lg border border-amber-200">
+          正在檢查舊版檔案狀態...
+        </div>
+      </div>
       
       <!-- 1. 成員白名單快速匯入 -->
       <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200 space-y-4">
@@ -451,7 +474,26 @@
     已儲存
   </div>
 
-  <!-- 連線錯誤重試 MODAL -->
+  <!-- MODAL: 站內確認 / 提示對話框 (取代原生 confirm/alert 以支援沙盒預覽) -->
+  <div id="modal-custom-dialog" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-xl shadow-2xl max-w-md w-full p-6 space-y-4">
+      <div class="flex items-start space-x-3">
+        <div id="custom-dialog-icon" class="w-10 h-10 rounded-full bg-amber-100 text-amber-600 flex items-center justify-center shrink-0 text-lg">
+          <i class="fa-solid fa-circle-question"></i>
+        </div>
+        <div class="space-y-1 flex-1">
+          <h3 id="custom-dialog-title" class="text-base font-bold text-slate-800">確認操作</h3>
+          <p id="custom-dialog-msg" class="text-xs text-slate-600 whitespace-pre-line leading-relaxed"></p>
+        </div>
+      </div>
+      <div class="flex justify-end space-x-2 pt-2 border-t border-slate-100">
+        <button id="custom-dialog-cancel" onclick="resolveCustomDialog(false)" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-lg transition">取消</button>
+        <button id="custom-dialog-confirm" onclick="resolveCustomDialog(true)" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-lg shadow transition">確定</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: 連線錯誤重試 MODAL -->
   <div id="modal-network-error" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
     <div class="bg-white rounded-xl shadow-2xl max-w-sm w-full p-6 text-center space-y-4">
       <div class="w-12 h-12 bg-rose-100 text-rose-600 rounded-full flex items-center justify-center mx-auto text-xl">
@@ -461,10 +503,15 @@
         <h3 class="text-base font-bold text-slate-800 mb-1">資料同步異常</h3>
         <p class="text-xs text-slate-500" id="network-error-msg">無法存取 GitHub 倉庫，請檢查網路或 Token 權限。</p>
       </div>
-      <button onclick="retryLastOperation()" class="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-lg shadow transition flex items-center justify-center space-x-2">
-        <i class="fa-solid fa-rotate-right"></i>
-        <span>重試操作</span>
-      </button>
+      <div class="flex space-x-2">
+        <button onclick="dismissNetworkErrorModal()" class="w-1/3 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-bold rounded-lg transition">
+          暫時忽略
+        </button>
+        <button onclick="retryLastOperation()" class="w-2/3 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-lg shadow transition flex items-center justify-center space-x-2">
+          <i class="fa-solid fa-rotate-right"></i>
+          <span>重試操作</span>
+        </button>
+      </div>
     </div>
   </div>
 
@@ -816,8 +863,12 @@
     const DEFAULT_OWNER = 'prefectstmc-cyber';
     const DEFAULT_REPO = 'prefect-data';
     const STORAGE_KEY = 'PREFECT_GH_AUTH_V2';
+    const LEGACY_ROSTER_PATH = 'data/daily_roster.json';
+    const LEGACY_LOGS_PATH = 'data/attendance_logs.json';
+
     let AUTH = { owner: DEFAULT_OWNER, repo: DEFAULT_REPO, email: '', token: '' };
     const FILE_SHAS = {};
+    const WRITE_LOCKS = {};
 
     let STATE = {
       currentUser: null,
@@ -838,17 +889,102 @@
       parsedSDPreview: [],
       parsedAdminUsers: [],
       parsedAdminCalendar: [],
-      nextSchoolDay: null
+      nextSchoolDay: null,
+      historyLoaded: false,
+      historyLoadPromise: null,
+      analyticsCache: null,
+      legacyRosterCount: 0,
+      legacyLogsCount: 0
     };
 
     const FLOOR_OPTIONS = ['巡邏', 'G', '2', '3', '4', '5'];
     let lastFailedCallAction = null;
 
-    function encodeBase64UTF8(str) {
-      return btoa(unescape(encodeURIComponent(str)));
+    // ==========================================
+    // 月份分檔路徑與合併工具
+    // ==========================================
+    function getMonthKey(dateStr) {
+      return String(dateStr || STATE.today || getTodayStr()).slice(0, 7);
     }
+
+    function getRosterPath(monthKey) {
+      return `data/roster/${monthKey}.json`;
+    }
+
+    function getLogsPath(monthKey) {
+      return `data/logs/${monthKey}.json`;
+    }
+
+    function getRosterKey(r) {
+      return `${r.date || ''}__${(r.slotName ?? '').trim().toLowerCase()}__${(r.memberEmail ?? '').trim().toLowerCase()}`;
+    }
+
+    function getLogKey(l) {
+      return `${l.date || ''}__${(l.slotName ?? '').trim().toLowerCase()}__${(l.memberEmail ?? '').trim().toLowerCase()}__${l.taskType || 'Regular'}__${l.eventId || ''}`;
+    }
+
+    function mergeByUniqueKey(primaryList, secondaryList, keyFn) {
+      const map = new Map();
+      // 先放舊檔 / 次要資料，再放新檔 / 主要資料（同 key 時以新檔為準）
+      (secondaryList || []).forEach(item => {
+        if (item) map.set(keyFn(item), item);
+      });
+      (primaryList || []).forEach(item => {
+        if (item) map.set(keyFn(item), item);
+      });
+      return Array.from(map.values());
+    }
+
+    function invalidateAnalyticsCache() {
+      STATE.analyticsCache = null;
+    }
+
+    // ==========================================
+    // 高效 UTF-8 / Base64 編解碼與 GitHub API (含 >1MB Blob Fallback 與本地寫入互斥鎖)
+    // ==========================================
+    function encodeBase64UTF8(str) {
+      const bytes = new TextEncoder().encode(str);
+      let bin = '';
+      for (let i = 0; i < bytes.length; i += 0x8000) {
+        bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+      }
+      return btoa(bin);
+    }
+
     function decodeBase64UTF8(b64) {
-      return decodeURIComponent(escape(atob(b64.replace(/\n/g, ''))));
+      const bin = atob(b64.replace(/\s/g, ''));
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) {
+        bytes[i] = bin.charCodeAt(i);
+      }
+      return new TextDecoder('utf-8').decode(bytes);
+    }
+
+    async function ghListDir(dirPath) {
+      const url = `https://api.github.com/repos/${AUTH.owner}/${AUTH.repo}/contents/${dirPath}?t=${Date.now()}`;
+      const res = await fetch(url, {
+        headers: {
+          'Authorization': `Bearer ${AUTH.token}`,
+          'Accept': 'application/vnd.github.v3+json'
+        }
+      });
+      if (res.status === 404) return [];
+      if (!res.ok) return [];
+      const data = await res.json();
+      return Array.isArray(data) ? data : [];
+    }
+
+    async function ghReadBlobBySha(sha) {
+      const url = `https://api.github.com/repos/${AUTH.owner}/${AUTH.repo}/git/blobs/${sha}?t=${Date.now()}`;
+      const res = await fetch(url, {
+        headers: {
+          'Authorization': `Bearer ${AUTH.token}`,
+          'Accept': 'application/vnd.github.v3+json'
+        }
+      });
+      if (!res.ok) throw new Error(`GitHub Blob 讀取失敗 (${res.status})`);
+      const data = await res.json();
+      return JSON.parse(decodeBase64UTF8(data.content));
     }
 
     async function ghReadJSON(path, fallbackValue = []) {
@@ -863,56 +999,93 @@
         FILE_SHAS[path] = null;
         return fallbackValue;
       }
+
+      // 若檔案超過 1MB，GitHub Contents API 可能回傳 403 too_large；自動改用目錄查詢 SHA + Git Blob API 讀取
+      if (res.status === 403) {
+        const errBody = await res.json().catch(() => ({}));
+        const isTooLarge = errBody?.errors?.some(e => e.code === 'too_large') || (errBody?.message || '').includes('too large');
+        if (isTooLarge) {
+          const parts = path.split('/');
+          const fileName = parts.pop();
+          const dirPath = parts.join('/');
+          const dirItems = await ghListDir(dirPath);
+          const target = dirItems.find(item => item.name === fileName);
+          if (target && target.sha) {
+            FILE_SHAS[path] = target.sha;
+            return await ghReadBlobBySha(target.sha);
+          }
+        }
+        throw new Error(`GitHub 讀取失敗 (403): 請檢查 Token 權限`);
+      }
+
       if (!res.ok) {
         throw new Error(`GitHub 讀取失敗 (${res.status}): 請檢查 Token 權限或資料檔案是否已建立`);
       }
+
       const data = await res.json();
       FILE_SHAS[path] = data.sha;
+      if (!data.content && data.sha) {
+        return await ghReadBlobBySha(data.sha);
+      }
       const contentStr = decodeBase64UTF8(data.content);
       return JSON.parse(contentStr);
     }
 
-    async function ghWriteJSON(path, mutateFn, commitMsg, maxRetries = 12) {
-      for (let attempt = 0; attempt < maxRetries; attempt++) {
-        const latestData = await ghReadJSON(path, []);
-        const updatedData = mutateFn(latestData);
-
-        const url = `https://api.github.com/repos/${AUTH.owner}/${AUTH.repo}/contents/${path}`;
-        const body = {
-          message: commitMsg || `Update ${path} by ${AUTH.email}`,
-          content: encodeBase64UTF8(JSON.stringify(updatedData, null, 2))
-        };
-        if (FILE_SHAS[path]) {
-          body.sha = FILE_SHAS[path];
-        }
-
-        const res = await fetch(url, {
-          method: 'PUT',
-          headers: {
-            'Authorization': `Bearer ${AUTH.token}`,
-            'Accept': 'application/vnd.github.v3+json',
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify(body)
-        });
-
-        if (res.ok) {
-          const result = await res.json();
-          FILE_SHAS[path] = result.content.sha;
-          return updatedData;
-        }
-
-        if (res.status === 409) {
-          const backoff = Math.min(2500, 300 * Math.pow(1.3, attempt)) + Math.random() * 400;
-          await new Promise(r => setTimeout(r, backoff));
-          continue;
-        }
-        if (res.status === 403 || res.status === 404) {
-          throw new Error('寫入權限不足：請確認你使用的是具備 Read and write 權限的 Token。');
-        }
-        throw new Error(`GitHub 寫入失敗 (${res.status})`);
+    async function withWriteLock(path, taskFn) {
+      const prev = WRITE_LOCKS[path] || Promise.resolve();
+      const current = prev.catch(() => {}).then(taskFn);
+      WRITE_LOCKS[path] = current;
+      try {
+        return await current;
+      } finally {
+        if (WRITE_LOCKS[path] === current) delete WRITE_LOCKS[path];
       }
-      throw new Error('多人同時操作衝突，請點擊重試。');
+    }
+
+    async function ghWriteJSON(path, mutateFn, commitMsg, maxRetries = 12) {
+      return withWriteLock(path, async () => {
+        for (let attempt = 0; attempt < maxRetries; attempt++) {
+          const latestData = await ghReadJSON(path, []);
+          const updatedData = mutateFn(latestData);
+
+          const url = `https://api.github.com/repos/${AUTH.owner}/${AUTH.repo}/contents/${path}`;
+          const body = {
+            message: commitMsg || `Update ${path} by ${AUTH.email}`,
+            content: encodeBase64UTF8(JSON.stringify(updatedData))
+          };
+          if (FILE_SHAS[path]) {
+            body.sha = FILE_SHAS[path];
+          }
+
+          const res = await fetch(url, {
+            method: 'PUT',
+            headers: {
+              'Authorization': `Bearer ${AUTH.token}`,
+              'Accept': 'application/vnd.github.v3+json',
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify(body)
+          });
+
+          if (res.ok) {
+            const result = await res.json();
+            FILE_SHAS[path] = result.content.sha;
+            invalidateAnalyticsCache();
+            return updatedData;
+          }
+
+          if (res.status === 409) {
+            const backoff = Math.min(2000, 250 * Math.pow(1.3, attempt)) + Math.random() * 350;
+            await new Promise(r => setTimeout(r, backoff));
+            continue;
+          }
+          if (res.status === 403 || res.status === 404) {
+            throw new Error('寫入權限不足：請確認你使用的是具備 Read and write 權限的 Token。');
+          }
+          throw new Error(`GitHub 寫入失敗 (${res.status})`);
+        }
+        throw new Error('多人同時操作衝突，請點擊重試。');
+      });
     }
 
     window.addEventListener('DOMContentLoaded', () => {
@@ -975,26 +1148,47 @@
       document.getElementById('login-screen').classList.remove('hidden');
     }
 
+    // ==========================================
+    // 批次同步引擎（按月分檔寫入 + 保留失敗佇列供重試）
+    // ==========================================
     class AttendanceSyncEngine {
       constructor() {
         this.queue = [];
+        this.failedBatch = [];
         this.debounceTimer = null;
         this.isSyncing = false;
       }
 
-      enqueue(actionType, payload, rollbackFn) {
-        this.queue.push({ actionType, payload, rollbackFn });
+      enqueue(actionType, payload, applyFn, rollbackFn) {
+        this.queue.push({ actionType, payload, applyFn, rollbackFn });
         setSyncStatus(true, '等待同步中...');
         this.scheduleSync();
       }
 
       scheduleSync() {
         clearTimeout(this.debounceTimer);
-        if (this.queue.length >= 5) {
+        if (this.queue.length >= 6) {
           this.flushQueue();
         } else {
-          this.debounceTimer = setTimeout(() => this.flushQueue(), 800);
+          this.debounceTimer = setTimeout(() => this.flushQueue(), 700);
         }
+      }
+
+      retryFailedBatch() {
+        if (this.failedBatch.length === 0) {
+          this.flushQueue();
+          return;
+        }
+        const toRetry = [...this.failedBatch];
+        this.failedBatch = [];
+        toRetry.forEach(item => {
+          if (item.applyFn) item.applyFn();
+        });
+        this.queue = [...toRetry, ...this.queue];
+        renderCheckinTable();
+        renderSpecialDutyTable();
+        renderAdhocTasks();
+        this.flushQueue();
       }
 
       async flushQueue() {
@@ -1010,67 +1204,87 @@
           const checkinActions = currentBatch.filter(i => i.actionType === 'processCheckIn');
 
           if (floorActions.length > 0) {
-            const updatedRoster = await ghWriteJSON('data/daily_roster.json', (rosterList) => {
-              const nowStr = new Date().toISOString();
-              floorActions.forEach(item => {
-                const p = item.payload;
-                const slotsToUpdate = (p.cascadeAll && p.targetSlot === 'Slot 1')
-                  ? ['Slot 1', 'Slot 2', 'Slot 3', 'Slot 4']
-                  : [p.targetSlot];
-                rosterList.forEach(r => {
-                  if (r.date === STATE.today && (r.memberEmail ?? '').toLowerCase() === p.memberEmail.toLowerCase() && slotsToUpdate.includes(r.slotName)) {
-                    r.assignedFloor = p.newFloor;
-                    r.updatedByEmail = STATE.currentUser.email;
-                    r.updatedByName = STATE.currentUser.name;
-                    r.lastUpdatedAt = nowStr;
-                  }
+            const floorByMonth = {};
+            floorActions.forEach(item => {
+              const mKey = getMonthKey(item.payload.date || STATE.today);
+              if (!floorByMonth[mKey]) floorByMonth[mKey] = [];
+              floorByMonth[mKey].push(item);
+            });
+
+            for (const [mKey, items] of Object.entries(floorByMonth)) {
+              const updatedMonthRoster = await ghWriteJSON(getRosterPath(mKey), (rosterList) => {
+                const nowStr = new Date().toISOString();
+                items.forEach(item => {
+                  const p = item.payload;
+                  const targetDate = p.date || STATE.today;
+                  const slotsToUpdate = (p.cascadeAll && p.targetSlot === 'Slot 1')
+                    ? ['Slot 1', 'Slot 2', 'Slot 3', 'Slot 4']
+                    : [p.targetSlot];
+                  rosterList.forEach(r => {
+                    if (r.date === targetDate && (r.memberEmail ?? '').toLowerCase() === p.memberEmail.toLowerCase() && slotsToUpdate.includes(r.slotName)) {
+                      r.assignedFloor = p.newFloor;
+                      r.updatedByEmail = STATE.currentUser.email;
+                      r.updatedByName = STATE.currentUser.name;
+                      r.lastUpdatedAt = nowStr;
+                    }
+                  });
                 });
-              });
-              return rosterList;
-            }, `Update assigned floors (${STATE.today})`);
-            STATE.allDailyRoster = updatedRoster;
-            STATE.currentDailyRoster = updatedRoster.filter(r => r.date === STATE.today);
+                return rosterList;
+              }, `Update assigned floors (${mKey})`);
+
+              STATE.allDailyRoster = mergeByUniqueKey(updatedMonthRoster, STATE.allDailyRoster, getRosterKey);
+              STATE.currentDailyRoster = STATE.allDailyRoster.filter(r => r.date === STATE.today);
+            }
           }
 
           if (checkinActions.length > 0) {
-            const updatedLogs = await ghWriteJSON('data/attendance_logs.json', (logsList) => {
-              checkinActions.forEach(item => {
-                const p = item.payload;
-                const targetDate = p.date || STATE.today;
-                const targetType = p.taskType || 'Regular';
-                const idx = logsList.findIndex(l =>
-                  l.date === targetDate &&
-                  (l.slotName ?? '').toLowerCase() === (p.slotName ?? '').toLowerCase() &&
-                  (l.memberEmail ?? '').toLowerCase() === (p.memberEmail ?? '').toLowerCase() &&
-                  l.taskType === targetType &&
-                  (l.eventId || '') === (p.eventId || '')
-                );
+            const logsByMonth = {};
+            checkinActions.forEach(item => {
+              const mKey = getMonthKey(item.payload.date || STATE.today);
+              if (!logsByMonth[mKey]) logsByMonth[mKey] = [];
+              logsByMonth[mKey].push(item);
+            });
 
-                const record = {
-                  logId: idx !== -1 ? logsList[idx].logId : 'LOG-' + Math.random().toString(36).substring(2, 10).toUpperCase(),
-                  date: targetDate,
-                  slotName: p.slotName,
-                  memberEmail: p.memberEmail,
-                  dutyTeam: p.dutyTeam,
-                  assignedFloor: String(p.assignedFloor),
-                  taskType: targetType,
-                  eventId: p.eventId || '',
-                  rawCheckInTime: p.rawCheckInTime,
-                  status: p.status,
-                  isOverridden: false,
-                  operatorEmail: STATE.currentUser.email,
-                  operatorName: STATE.currentUser.name,
-                  overrideReason: p.overrideReason || ''
-                };
+            for (const [mKey, items] of Object.entries(logsByMonth)) {
+              const updatedMonthLogs = await ghWriteJSON(getLogsPath(mKey), (logsList) => {
+                items.forEach(item => {
+                  const p = item.payload;
+                  const targetDate = p.date || STATE.today;
+                  const targetType = p.taskType || 'Regular';
+                  const idx = logsList.findIndex(l =>
+                    l.date === targetDate &&
+                    (l.slotName ?? '').toLowerCase() === (p.slotName ?? '').toLowerCase() &&
+                    (l.memberEmail ?? '').toLowerCase() === (p.memberEmail ?? '').toLowerCase() &&
+                    l.taskType === targetType &&
+                    (l.eventId || '') === (p.eventId || '')
+                  );
 
-                if (idx !== -1) logsList[idx] = record;
-                else logsList.push(record);
-              });
-              return logsList;
-            }, `Batch check-in (${checkinActions.length} records)`);
+                  const record = {
+                    logId: idx !== -1 ? logsList[idx].logId : 'LOG-' + Math.random().toString(36).substring(2, 10).toUpperCase(),
+                    date: targetDate,
+                    slotName: p.slotName,
+                    memberEmail: p.memberEmail,
+                    dutyTeam: p.dutyTeam,
+                    assignedFloor: String(p.assignedFloor),
+                    taskType: targetType,
+                    eventId: p.eventId || '',
+                    rawCheckInTime: p.rawCheckInTime,
+                    status: p.status,
+                    isOverridden: false,
+                    operatorEmail: STATE.currentUser.email,
+                    operatorName: STATE.currentUser.name,
+                    overrideReason: p.overrideReason || ''
+                  };
 
-            STATE.allAttendanceLogs = updatedLogs;
-            STATE.currentAttendanceLogs = updatedLogs.filter(l => l.date === STATE.today);
+                  if (idx !== -1) logsList[idx] = record;
+                  else logsList.push(record);
+                });
+                return logsList;
+              }, `Batch check-in (${mKey}: ${items.length} records)`);
+
+              STATE.allAttendanceLogs = mergeByUniqueKey(updatedMonthLogs, STATE.allAttendanceLogs, getLogKey);
+              STATE.currentAttendanceLogs = STATE.allAttendanceLogs.filter(l => l.date === STATE.today);
+            }
           }
 
           this.isSyncing = false;
@@ -1081,10 +1295,13 @@
           this.isSyncing = false;
           setSyncStatus(false, '同步失敗');
           console.error('Batch Sync Error:', err);
+          // 保留失敗的批次以便「重試操作」能真正重送
+          this.failedBatch = [...this.failedBatch, ...currentBatch];
           currentBatch.forEach(item => { if (item.rollbackFn) item.rollbackFn(); });
           renderCheckinTable();
           renderSpecialDutyTable();
-          showNetworkErrorModal(err.message || '簽到寫入失敗，請檢查連線或 Token 權限。', () => this.flushQueue());
+          renderAdhocTasks();
+          showNetworkErrorModal(err.message || '簽到寫入失敗，請檢查連線或 Token 權限。', () => this.retryFailedBatch());
         }
       }
     }
@@ -1120,18 +1337,24 @@
       return [];
     }
 
+    // ==========================================
+    // 登入載入當月資料 + 背景靜默預載歷史檔案
+    // ==========================================
     async function loadInitialData(isAutoLogin) {
       const overlay = document.getElementById('loading-overlay');
       if (isAutoLogin && overlay) overlay.classList.remove('hidden');
 
+      const todayStr = getTodayStr();
+      const currentMonth = getMonthKey(todayStr);
+
       try {
-        const [users, calendarList, timetable, cyclePlans, dailyRoster, attendanceLogs, adhocTasks, specialDuties] = await Promise.all([
+        const [users, calendarList, timetable, cyclePlans, monthRoster, monthLogs, adhocTasks, specialDuties] = await Promise.all([
           ghReadJSON('data/users.json', []),
           ghReadJSON('data/calendar.json', []),
           ghReadJSON('data/timetable.json', []),
           ghReadJSON('data/cycle_plan.json', []),
-          ghReadJSON('data/daily_roster.json', []),
-          ghReadJSON('data/attendance_logs.json', []),
+          ghReadJSON(getRosterPath(currentMonth), []),
+          ghReadJSON(getLogsPath(currentMonth), []),
           ghReadJSON('data/adhoc_tasks.json', []),
           ghReadJSON('data/special_duties.json', [])
         ]);
@@ -1141,11 +1364,10 @@
           throw new Error('驗證拒絕：你的 Email 不在私人倉庫的白名單 (users.json) 內。');
         }
 
-        const todayStr = getTodayStr();
         const todayCal = calendarList.find(c => c.date === todayStr) || null;
 
-        let finalDailyRoster = dailyRoster;
-        let todayRoster = dailyRoster.filter(r => r.date === todayStr);
+        let finalMonthRoster = monthRoster;
+        let todayRoster = monthRoster.filter(r => r.date === todayStr);
 
         if (todayRoster.length === 0 && todayCal && (user.role === 'Admin' || user.role === 'Leader')) {
           const expectedTeam = getTeamByCycleDay(todayCal.cycleDay);
@@ -1171,11 +1393,11 @@
               });
             });
             try {
-              finalDailyRoster = await ghWriteJSON('data/daily_roster.json', (list) => {
+              finalMonthRoster = await ghWriteJSON(getRosterPath(currentMonth), (list) => {
                 if (list.some(r => r.date === todayStr)) return list;
                 return [...list, ...newRows];
               }, `Auto-generate daily roster for ${todayStr}`);
-              todayRoster = finalDailyRoster.filter(r => r.date === todayStr);
+              todayRoster = finalMonthRoster.filter(r => r.date === todayStr);
             } catch (writeErr) {
               console.warn('唯讀權限略過自動建立今日排更:', writeErr);
             }
@@ -1205,14 +1427,16 @@
         STATE.timetable = timetable;
         STATE.allUsers = users;
         STATE.cyclePlans = cyclePlans;
-        STATE.allDailyRoster = finalDailyRoster;
+        STATE.allDailyRoster = finalMonthRoster;
         STATE.currentDailyRoster = todayRoster;
-        STATE.allAttendanceLogs = attendanceLogs;
-        STATE.currentAttendanceLogs = attendanceLogs.filter(l => l.date === todayStr);
+        STATE.allAttendanceLogs = monthLogs;
+        STATE.currentAttendanceLogs = monthLogs.filter(l => l.date === todayStr);
         STATE.allAdhocTasks = adhocTasks;
         STATE.adhocTasks = adhocTasks.filter(t => t.date === todayStr);
         STATE.specialDuties = specialDuties;
         STATE.nextSchoolDay = nextSchoolDay;
+        STATE.historyLoaded = false;
+        invalidateAnalyticsCache();
 
         STATE.userMap = {};
         users.forEach(u => {
@@ -1223,6 +1447,9 @@
         document.getElementById('login-screen').classList.add('hidden');
         document.getElementById('app-container').classList.remove('hidden');
         if (overlay) overlay.classList.add('hidden');
+
+        // 登入後立即在背景靜默預載歷史月份檔案與舊版相容檔
+        STATE.historyLoadPromise = preloadHistoricalData(currentMonth);
       } catch (err) {
         if (overlay) overlay.classList.add('hidden');
         if (isAutoLogin) {
@@ -1233,6 +1460,64 @@
         } else {
           throw err;
         }
+      }
+    }
+
+    async function preloadHistoricalData(currentMonth) {
+      try {
+        const [rosterDir, logsDir] = await Promise.all([
+          ghListDir('data/roster'),
+          ghListDir('data/logs')
+        ]);
+
+        const currentRosterFile = `${currentMonth}.json`;
+        const currentLogsFile = `${currentMonth}.json`;
+
+        const otherRosterPaths = rosterDir
+          .filter(f => f.name.endsWith('.json') && f.name !== currentRosterFile)
+          .map(f => f.path);
+        const otherLogsPaths = logsDir
+          .filter(f => f.name.endsWith('.json') && f.name !== currentLogsFile)
+          .map(f => f.path);
+
+        const [otherRosters, otherLogs, legacyRoster, legacyLogs] = await Promise.all([
+          Promise.all(otherRosterPaths.map(p => ghReadJSON(p, []).catch(() => []))),
+          Promise.all(otherLogsPaths.map(p => ghReadJSON(p, []).catch(() => []))),
+          ghReadJSON(LEGACY_ROSTER_PATH, []).catch(() => []),
+          ghReadJSON(LEGACY_LOGS_PATH, []).catch(() => [])
+        ]);
+
+        STATE.legacyRosterCount = Array.isArray(legacyRoster) ? legacyRoster.length : 0;
+        STATE.legacyLogsCount = Array.isArray(legacyLogs) ? legacyLogs.length : 0;
+
+        const monthlyRostersCombined = [...STATE.allDailyRoster, ...otherRosters.flat()];
+        const monthlyLogsCombined = [...STATE.allAttendanceLogs, ...otherLogs.flat()];
+
+        STATE.allDailyRoster = mergeByUniqueKey(monthlyRostersCombined, legacyRoster, getRosterKey);
+        STATE.allAttendanceLogs = mergeByUniqueKey(monthlyLogsCombined, legacyLogs, getLogKey);
+
+        const prevTodayRosterLen = STATE.currentDailyRoster.length;
+        const prevTodayLogsLen = STATE.currentAttendanceLogs.length;
+
+        STATE.currentDailyRoster = STATE.allDailyRoster.filter(r => r.date === STATE.today);
+        STATE.currentAttendanceLogs = STATE.allAttendanceLogs.filter(l => l.date === STATE.today);
+
+        STATE.historyLoaded = true;
+        invalidateAnalyticsCache();
+
+        // 若舊檔內有今日的資料尚未遷移，靜默補刷畫面
+        if (STATE.currentDailyRoster.length !== prevTodayRosterLen || STATE.currentAttendanceLogs.length !== prevTodayLogsLen) {
+          renderCheckinTable();
+          renderSpecialDutyTable();
+          renderAdhocTasks();
+        }
+
+        if (STATE.currentUser?.role === 'Admin') {
+          updateMigrationStatusBanner();
+        }
+      } catch (e) {
+        console.warn('背景預載歷史資料失敗:', e);
+        STATE.historyLoaded = true;
       }
     }
 
@@ -1300,14 +1585,15 @@
     }
 
     // ==========================================
-    // 考勤數據統計與匯出 (新分母規則：全 Team Regular 最大值校正代更)
+    // 考勤數據統計與匯出 (Map O(1) 查詢 + 快取)
     // ==========================================
     function computeDetailedAnalytics() {
+      if (STATE.analyticsCache) return STATE.analyticsCache;
+
       const currentAcademicYear = STATE.calendar?.academicYear || (STATE.allCalendar[0]?.academicYear ?? '2026-2027');
       const calMap = {};
       STATE.allCalendar.forEach(c => { calMap[c.date] = c.academicYear; });
 
-      // 建立姓名與 Email 雙向索引（自動去除前後空白與大小寫差異）
       const nameToEmailMap = {};
       const statsMap = {};
       STATE.allUsers.forEach(u => {
@@ -1315,25 +1601,31 @@
         const cleanName = (u.name ?? '').trim().toLowerCase();
         if (cleanEmail && cleanName) nameToEmailMap[cleanName] = cleanEmail;
 
-        if ((u.role ?? '').trim().toLowerCase() === 'admin') return; // Admin 不用計算出席率
+        if ((u.role ?? '').trim().toLowerCase() === 'admin') return;
         statsMap[cleanEmail] = {
           email: cleanEmail,
           name: (u.name ?? '').trim(),
           team: (u.team ?? '').trim() || 'Unassigned',
           role: (u.role ?? '').trim() || 'Member',
-          ownPresent: 0,          // 自身非代更常規準時次數（用於計算 Team 基準上限）
-          ownLate: 0,             // 自身非代更常規遲到次數
-          ownAbsent: 0,           // 自身非代更常規缺席次數
-          present: 0,             // 全部常規準時次數（含幫代更）
-          late: 0,                // 全部常規遲到次數（含幫代更）
-          absent: 0,              // 全部常規缺席次數（含幫代更）
-          sdAssigned: 0,          // Special Duty 被指派次數
-          sdPresent: 0,           // Special Duty 準時次數
-          sdLate: 0,              // Special Duty 遲到次數
-          sdAbsent: 0,            // Special Duty 缺席次數（含未點名）
-          coverCount: 0,          // 幫別人代更次數（分母 +1）
-          coverRequestedCount: 0  // 請別人代更次數（分母 -1）
+          ownPresent: 0,
+          ownLate: 0,
+          ownAbsent: 0,
+          present: 0,
+          late: 0,
+          absent: 0,
+          sdAssigned: 0,
+          sdPresent: 0,
+          sdLate: 0,
+          sdAbsent: 0,
+          coverCount: 0,
+          coverRequestedCount: 0
         };
+      });
+
+      const emailPrefixMap = {};
+      Object.keys(statsMap).forEach(em => {
+        const prefix = em.split('@')[0];
+        if (prefix) emailPrefixMap[prefix] = em;
       });
 
       const resolveMemberKey = (rawVal) => {
@@ -1341,12 +1633,10 @@
         if (!cleaned) return '';
         if (statsMap[cleaned]) return cleaned;
         if (nameToEmailMap[cleaned] && statsMap[nameToEmailMap[cleaned]]) return nameToEmailMap[cleaned];
-        // 若儲存的是本地帳號前綴（例如 s231121），嘗試比對 @ 之前的部分
-        const prefixMatch = Object.keys(statsMap).find(em => em.split('@')[0] === cleaned);
-        return prefixMatch || cleaned;
+        if (emailPrefixMap[cleaned]) return emailPrefixMap[cleaned];
+        return cleaned;
       };
 
-      // 2. 統計本學年內的代更紀錄（區分代更者與請代更者，並建立代更班次索引）
       const coverShiftSet = new Set();
       STATE.allDailyRoster.forEach(r => {
         const isCoverFlag = r.isShiftCover === true || String(r.isShiftCover ?? '').trim().toLowerCase() === 'true';
@@ -1364,18 +1654,22 @@
         coverShiftSet.add(`${r.date}_${slotKey}_${coverEmailKey}`);
 
         if (origEmailKey && origEmailKey !== coverEmailKey) {
-          if (statsMap[coverEmailKey]) {
-            statsMap[coverEmailKey].coverCount++;
-          }
-          if (statsMap[origEmailKey]) {
-            statsMap[origEmailKey].coverRequestedCount++;
-          }
+          if (statsMap[coverEmailKey]) statsMap[coverEmailKey].coverCount++;
+          if (statsMap[origEmailKey]) statsMap[origEmailKey].coverRequestedCount++;
         }
       });
 
-      // 3. 統計本學年內所有 Regular 出勤次數（自身更期 + 幫別人代更的班次皆計入分子）
+      // 同時建立 SpecialDuty 簽到 O(1) 索引 Map，避免雙層迴圈掃描
+      const sdLogMap = new Map();
       STATE.allAttendanceLogs.forEach(log => {
-        if ((log.taskType ?? 'Regular') !== 'Regular') return;
+        const tType = log.taskType ?? 'Regular';
+        if (tType === 'SpecialDuty') {
+          const sdKey = `${log.eventId || ''}__${(log.slotName ?? '').trim().toLowerCase()}__${(log.memberEmail ?? '').trim().toLowerCase()}`;
+          sdLogMap.set(sdKey, log);
+          return;
+        }
+        if (tType !== 'Regular') return;
+
         const emailKey = resolveMemberKey(log.memberEmail);
         if (!statsMap[emailKey]) return;
 
@@ -1397,7 +1691,6 @@
         }
       });
 
-      // 4. 計算各 Team 最高自身常規應到次數 (Team Regular 基準分母，排除代更班次以免重複疊加)
       const teamMaxMap = {};
       Object.values(statsMap).forEach(s => {
         const ownRegularDuties = s.ownPresent + s.ownLate + s.ownAbsent;
@@ -1407,7 +1700,6 @@
         }
       });
 
-      // 5. 統計本學年內 Special Duty 個人被指派更數與出勤狀態（方案 1A：個人指派制；未點名計為缺席且分母 +1）
       STATE.specialDuties.forEach(ev => {
         const evAcadYear = calMap[ev.date] || currentAcademicYear;
         if (currentAcademicYear && evAcadYear !== currentAcademicYear) return;
@@ -1418,27 +1710,20 @@
           if (!statsMap[emailKey]) return;
 
           statsMap[emailKey].sdAssigned++;
-
-          const matchedLog = STATE.allAttendanceLogs.find(l =>
-            l.taskType === 'SpecialDuty' &&
-            l.eventId === ev.eventId &&
-            (l.slotName ?? '').trim().toLowerCase() === (entry.shiftName ?? '').trim().toLowerCase() &&
-            (l.memberEmail ?? '').trim().toLowerCase() === emailKey
-          );
+          const sdKey = `${ev.eventId || ''}__${(entry.shiftName ?? '').trim().toLowerCase()}__${emailKey}`;
+          const matchedLog = sdLogMap.get(sdKey);
 
           if (matchedLog) {
             if (matchedLog.status === 'Present') statsMap[emailKey].sdPresent++;
             else if (matchedLog.status === 'Late') statsMap[emailKey].sdLate++;
             else statsMap[emailKey].sdAbsent++;
           } else {
-            // 未點名視為缺席（分母 +1、分子不加分）
             statsMap[emailKey].sdAbsent++;
           }
         });
       });
 
-      // 6. 合併 Regular（基準 - 請代更 + 幫代更）與 Special Duty 計算最終分母、分子與各項百分比
-      return Object.values(statsMap).map(s => {
+      STATE.analyticsCache = Object.values(statsMap).map(s => {
         const teamBaseMax = teamMaxMap[s.team] || 0;
         const regularTotal = Math.max(0, teamBaseMax - s.coverRequestedCount + s.coverCount);
         const total = regularTotal + s.sdAssigned;
@@ -1466,6 +1751,8 @@
           absentRate
         };
       });
+
+      return STATE.analyticsCache;
     }
 
     function getFilteredAnalyticsRows() {
@@ -1481,15 +1768,20 @@
         rows = rows.filter(r => r.team === selectedTeam);
       }
 
-      rows.sort((a, b) => (b.late + b.absent) - (a.late + a.absent) || a.team.localeCompare(b.team));
+      rows = [...rows].sort((a, b) => (b.late + b.absent) - (a.late + a.absent) || a.team.localeCompare(b.team));
       return rows;
     }
 
-    function loadAnalytics() {
+    async function loadAnalytics() {
       const tbody = document.getElementById('analytics-table-body');
       if (!tbody) return;
-      tbody.innerHTML = '';
 
+      if (!STATE.historyLoaded && STATE.historyLoadPromise) {
+        tbody.innerHTML = '<tr><td colspan="10" class="px-4 py-8 text-center text-slate-400"><i class="fa-solid fa-spinner fa-spin mr-2"></i>正在同步歷史月份考勤資料...</td></tr>';
+        await STATE.historyLoadPromise;
+      }
+
+      tbody.innerHTML = '';
       const rows = getFilteredAnalyticsRows();
 
       rows.forEach(row => {
@@ -1540,10 +1832,12 @@
       document.querySelectorAll('.csv-export-col').forEach(cb => cb.checked = checked);
     }
 
-    function confirmAndExportCSV() {
+    async function confirmAndExportCSV() {
+      if (!STATE.historyLoaded && STATE.historyLoadPromise) await STATE.historyLoadPromise;
+
       const checkboxes = Array.from(document.querySelectorAll('.csv-export-col')).filter(cb => cb.checked);
       if (checkboxes.length === 0) {
-        alert('請至少勾選一項要匯出的資料欄位！');
+        await showCustomAlert('請至少勾選一項要匯出的資料欄位！');
         return;
       }
 
@@ -1594,16 +1888,16 @@
       showSaveStatus('CSV 考勤資料已成功匯出！');
     }
 
-    function exportAnalyticsToExcel() {
+    async function exportAnalyticsToExcel() {
       if (typeof XLSX === 'undefined') {
-        alert('Excel 匯出元件尚未載入完成，請檢查網路連線後重試。');
+        await showCustomAlert('Excel 匯出元件尚未載入完成，請檢查網路連線後重試。');
         return;
       }
+      if (!STATE.historyLoaded && STATE.historyLoadPromise) await STATE.historyLoadPromise;
 
       const allStats = computeDetailedAnalytics();
       const wb = XLSX.utils.book_new();
 
-      // Sheet 1: 各 Team 考勤對比（加總該 Team 所有非 Admin 隊員的個人數據）
       const teams = ['Team A', 'Team B', 'Team C', 'Team D', 'Team E', 'Team F'];
       const teamRows = teams.map(t => {
         const members = allStats.filter(s => s.team === t);
@@ -1631,7 +1925,6 @@
       const wsTeams = XLSX.utils.json_to_sheet(teamRows);
       XLSX.utils.book_append_sheet(wb, wsTeams, '1_各Team考勤對比');
 
-      // Sheet 2: 個人考勤統計總表
       const indRows = [...allStats]
         .sort((a, b) => a.team.localeCompare(b.team) || a.name.localeCompare(b.name))
         .map(s => ({
@@ -1654,7 +1947,6 @@
       const wsInd = XLSX.utils.json_to_sheet(indRows);
       XLSX.utils.book_append_sheet(wb, wsInd, '2_個人考勤統計總表');
 
-      // Sheet 3: 完整簽到原始明細
       const rawRows = [...STATE.allAttendanceLogs]
         .sort((a, b) => (b.date || '').localeCompare(a.date || ''))
         .map(l => ({
@@ -1679,12 +1971,123 @@
     }
 
     // ==========================================
-    // ADMIN 開學快速設定模組 (Summer / Winter / LWL)
+    // ADMIN 開學快速設定與舊資料遷移模組
     // ==========================================
     function initAdminSettingsView() {
       document.getElementById('admin-current-users-count').textContent = STATE.allUsers.length;
       document.getElementById('admin-current-cal-count').textContent = STATE.allCalendar.length;
       renderAdminTimetableEditor();
+      updateMigrationStatusBanner();
+    }
+
+    function updateMigrationStatusBanner() {
+      const el = document.getElementById('admin-migration-status');
+      const btn = document.getElementById('btn-migrate-legacy');
+      if (!el) return;
+
+      if (!STATE.historyLoaded) {
+        el.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i>正在檢查舊版單檔資料...';
+        return;
+      }
+
+      if (STATE.legacyRosterCount === 0 && STATE.legacyLogsCount === 0) {
+        el.innerHTML = '<span class="text-emerald-700 font-semibold"><i class="fa-solid fa-circle-check mr-1"></i>舊版單檔已清空或不存在，系統目前完全使用按月分檔結構運作。</span>';
+        if (btn) btn.classList.add('opacity-60');
+      } else {
+        el.innerHTML = `<span class="text-amber-900 font-semibold"><i class="fa-solid fa-circle-info mr-1"></i>偵測到舊版單檔尚有資料：<code>daily_roster.json</code> (${STATE.legacyRosterCount} 筆)、<code>attendance_logs.json</code> (${STATE.legacyLogsCount} 筆)，建議點擊右側按鈕一鍵遷移。</span>`;
+        if (btn) btn.classList.remove('opacity-60');
+      }
+    }
+
+    async function runLegacyDataMigration() {
+      if (!(await showCustomConfirm('此操作會將舊版 daily_roster.json 與 attendance_logs.json 的所有紀錄按月份拆分成 data/roster/YYYY-MM.json 與 data/logs/YYYY-MM.json（與現有月份資料合併去重），並在完成後清空兩個舊檔。確定要執行嗎？', '確認遷移舊資料'))) {
+        return;
+      }
+
+      const statusEl = document.getElementById('admin-migration-status');
+      setButtonLoading('btn-migrate-legacy', true, '遷移中...');
+      setSyncStatus(true, '遷移舊資料中...');
+
+      try {
+        if (statusEl) statusEl.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i>正在讀取舊版單檔資料...';
+        const [legacyRoster, legacyLogs] = await Promise.all([
+          ghReadJSON(LEGACY_ROSTER_PATH, []),
+          ghReadJSON(LEGACY_LOGS_PATH, [])
+        ]);
+
+        if ((!legacyRoster || legacyRoster.length === 0) && (!legacyLogs || legacyLogs.length === 0)) {
+          STATE.legacyRosterCount = 0;
+          STATE.legacyLogsCount = 0;
+          updateMigrationStatusBanner();
+          setButtonLoading('btn-migrate-legacy', false);
+          setSyncStatus(false, '已同步');
+          showSaveStatus('舊檔已無資料，無需遷移');
+          return;
+        }
+
+        // 按月份分組
+        const rosterByMonth = {};
+        (legacyRoster || []).forEach(r => {
+          if (!r || !r.date) return;
+          const m = getMonthKey(r.date);
+          if (!rosterByMonth[m]) rosterByMonth[m] = [];
+          rosterByMonth[m].push(r);
+        });
+
+        const logsByMonth = {};
+        (legacyLogs || []).forEach(l => {
+          if (!l || !l.date) return;
+          const m = getMonthKey(l.date);
+          if (!logsByMonth[m]) logsByMonth[m] = [];
+          logsByMonth[m].push(l);
+        });
+
+        const rosterMonths = Object.keys(rosterByMonth).sort();
+        const logsMonths = Object.keys(logsByMonth).sort();
+        const totalSteps = rosterMonths.length + logsMonths.length;
+        let doneSteps = 0;
+
+        for (const m of rosterMonths) {
+          if (statusEl) statusEl.innerHTML = `<i class="fa-solid fa-spinner fa-spin mr-1"></i>正在遷移排更資料 (${m}) [${++doneSteps}/${totalSteps}]...`;
+          const updated = await ghWriteJSON(getRosterPath(m), (existing) => {
+            return mergeByUniqueKey(existing, rosterByMonth[m], getRosterKey);
+          }, `Migrate legacy daily_roster to ${m}`);
+          STATE.allDailyRoster = mergeByUniqueKey(updated, STATE.allDailyRoster, getRosterKey);
+        }
+
+        for (const m of logsMonths) {
+          if (statusEl) statusEl.innerHTML = `<i class="fa-solid fa-spinner fa-spin mr-1"></i>正在遷移簽到紀錄 (${m}) [${++doneSteps}/${totalSteps}]...`;
+          const updated = await ghWriteJSON(getLogsPath(m), (existing) => {
+            return mergeByUniqueKey(existing, logsByMonth[m], getLogKey);
+          }, `Migrate legacy attendance_logs to ${m}`);
+          STATE.allAttendanceLogs = mergeByUniqueKey(updated, STATE.allAttendanceLogs, getLogKey);
+        }
+
+        // 所有月份寫入成功後，清空舊檔
+        if (legacyRoster.length > 0) {
+          if (statusEl) statusEl.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i>正在清空舊版 daily_roster.json...';
+          await ghWriteJSON(LEGACY_ROSTER_PATH, () => [], 'Clear legacy daily_roster.json after monthly migration');
+        }
+        if (legacyLogs.length > 0) {
+          if (statusEl) statusEl.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i>正在清空舊版 attendance_logs.json...';
+          await ghWriteJSON(LEGACY_LOGS_PATH, () => [], 'Clear legacy attendance_logs.json after monthly migration');
+        }
+
+        STATE.legacyRosterCount = 0;
+        STATE.legacyLogsCount = 0;
+        STATE.currentDailyRoster = STATE.allDailyRoster.filter(r => r.date === STATE.today);
+        STATE.currentAttendanceLogs = STATE.allAttendanceLogs.filter(l => l.date === STATE.today);
+        invalidateAnalyticsCache();
+        updateMigrationStatusBanner();
+
+        setButtonLoading('btn-migrate-legacy', false);
+        setSyncStatus(false, '已同步');
+        showSaveStatus(`遷移完成！已拆分 ${rosterMonths.length} 個排更月檔與 ${logsMonths.length} 個簽到月檔`);
+      } catch (err) {
+        setButtonLoading('btn-migrate-legacy', false);
+        setSyncStatus(false, '遷移失敗');
+        showNetworkErrorModal(err.message || '舊資料遷移失敗，請重試。', runLegacyDataMigration);
+      }
     }
 
     function normalizeDateString(rawDateStr) {
@@ -1772,10 +2175,10 @@
         return;
       }
       if (!STATE.parsedAdminUsers.some(u => u.role === 'Admin')) {
-        alert('安全攔截：新名單中必須至少包含一位 Admin 角色，否則儲存後將無人能進入系統設定！');
+        await showCustomAlert('安全攔截：新名單中必須至少包含一位 Admin 角色，否則儲存後將無人能進入系統設定！');
         return;
       }
-      if (!confirm(`確定要用這 ${STATE.parsedAdminUsers.length} 筆成員資料覆蓋現有白名單 (users.json) 嗎？`)) return;
+      if (!(await showCustomConfirm(`確定要用這 ${STATE.parsedAdminUsers.length} 筆成員資料覆蓋現有白名單 (users.json) 嗎？`, '確認覆蓋成員名單'))) return;
 
       setButtonLoading('btn-save-admin-users', true, '寫入中...');
       setSyncStatus(true, '更新成員名單...');
@@ -1785,6 +2188,7 @@
         STATE.allUsers = updated;
         STATE.userMap = {};
         updated.forEach(u => { STATE.userMap[u.email.toLowerCase()] = u.name; });
+        invalidateAnalyticsCache();
         document.getElementById('admin-current-users-count').textContent = updated.length;
         populateUserDropdowns();
         populateTeamFilterDropdown();
@@ -1880,7 +2284,7 @@
         showSaveStatus('請先貼上有效的校曆資料');
         return;
       }
-      if (!confirm(`確定要用這 ${STATE.parsedAdminCalendar.length} 筆日期覆蓋現有校曆 (calendar.json) 嗎？`)) return;
+      if (!(await showCustomConfirm(`確定要用這 ${STATE.parsedAdminCalendar.length} 筆日期覆蓋現有校曆 (calendar.json) 嗎？`, '確認覆蓋全年校曆'))) return;
 
       setButtonLoading('btn-save-admin-cal', true, '寫入中...');
       setSyncStatus(true, '更新全年校曆...');
@@ -1890,6 +2294,7 @@
         const updated = await ghWriteJSON('data/calendar.json', () => sortedCal, `Admin bulk update calendar (${sortedCal.length} days)`);
         STATE.allCalendar = updated;
         STATE.calendar = updated.find(c => c.date === STATE.today) || null;
+        invalidateAnalyticsCache();
         document.getElementById('admin-current-cal-count').textContent = updated.length;
         renderEntireApp();
         setButtonLoading('btn-save-admin-cal', false);
@@ -2058,7 +2463,6 @@
         return;
       }
 
-      // 保留原始 index 以便精準編輯或刪除單筆項目
       const indexedEntries = ev.entries
         .map((entry, idx) => ({ entry, originalIndex: idx }))
         .filter(({ entry }) => shiftFilter === 'ALL' || entry.shiftName === shiftFilter);
@@ -2085,12 +2489,12 @@
         const displayName = userObj ? userObj.name : (entry.memberName || entry.memberEmail);
         const displayTeam = userObj ? userObj.team : (entry.dutyTeam || '--');
 
-        const safeEmail = String(entry.memberEmail ?? '').replace(/'/g, "\'");
-        const safeName = String(displayName ?? '').replace(/'/g, "\'");
-        const safeTeam = String(displayTeam ?? '').replace(/'/g, "\'");
-        const safeShift = String(entry.shiftName ?? '').replace(/'/g, "\'");
-        const safePost = String(entry.post ?? '').replace(/'/g, "\'");
-        const safeStart = String(entry.startTime ?? '').replace(/'/g, "\'");
+        const safeEmail = String(entry.memberEmail ?? '').replace(/'/g, "\\'");
+        const safeName = String(displayName ?? '').replace(/'/g, "\\'");
+        const safeTeam = String(displayTeam ?? '').replace(/'/g, "\\'");
+        const safeShift = String(entry.shiftName ?? '').replace(/'/g, "\\'");
+        const safePost = String(entry.post ?? '').replace(/'/g, "\\'");
+        const safeStart = String(entry.startTime ?? '').replace(/'/g, "\\'");
 
         const tr = document.createElement('tr');
         tr.innerHTML = `
@@ -2113,7 +2517,6 @@
       });
     }
 
-    // --- 手動新增 / 編輯 / 刪除 Special Duty 項目 ---
     function openAddSpecialDutyEntryModal() {
       const eventId = document.getElementById('sd-event-select').value;
       const ev = STATE.specialDuties.find(e => e.eventId === eventId);
@@ -2198,6 +2601,7 @@
         }, `Add ${newEntries.length} entry(s) to Special Duty ${eventId}`);
 
         STATE.specialDuties = updatedList;
+        invalidateAnalyticsCache();
         setButtonLoading('btn-submit-add-sd-entry', false);
         closeModal('modal-add-sd-entry');
         onSpecialDutyEventChange();
@@ -2301,7 +2705,6 @@
 
         STATE.specialDuties = updatedList;
 
-        // 若人員或時段變更，移除舊成員該筆簽到紀錄；若僅修改崗位則同步更新簽到紀錄的崗位名稱
         const identityChanged =
           (oldEntry.memberEmail ?? '').toLowerCase() !== updatedEntry.memberEmail.toLowerCase() ||
           (oldEntry.shiftName ?? '').toLowerCase() !== updatedEntry.shiftName.toLowerCase();
@@ -2314,7 +2717,8 @@
         );
 
         if (hasRelatedLog) {
-          const updatedLogs = await ghWriteJSON('data/attendance_logs.json', (logs) => {
+          const evMonthKey = getMonthKey(ev.date || STATE.today);
+          const updatedMonthLogs = await ghWriteJSON(getLogsPath(evMonthKey), (logs) => {
             if (identityChanged) {
               return logs.filter(l => !(
                 l.taskType === 'SpecialDuty' &&
@@ -2336,10 +2740,20 @@
               });
             }
           }, `Sync Special Duty attendance log on edit (${eventId})`);
-          STATE.allAttendanceLogs = updatedLogs;
-          STATE.currentAttendanceLogs = updatedLogs.filter(l => l.date === STATE.today);
+
+          if (identityChanged) {
+            STATE.allAttendanceLogs = STATE.allAttendanceLogs.filter(l => !(
+              l.taskType === 'SpecialDuty' &&
+              l.eventId === eventId &&
+              (l.slotName ?? '').toLowerCase() === (oldEntry.shiftName ?? '').toLowerCase() &&
+              (l.memberEmail ?? '').toLowerCase() === (oldEntry.memberEmail ?? '').toLowerCase()
+            ));
+          }
+          STATE.allAttendanceLogs = mergeByUniqueKey(updatedMonthLogs, STATE.allAttendanceLogs, getLogKey);
+          STATE.currentAttendanceLogs = STATE.allAttendanceLogs.filter(l => l.date === STATE.today);
         }
 
+        invalidateAnalyticsCache();
         setButtonLoading('btn-submit-edit-sd-entry', false);
         closeModal('modal-edit-sd-entry');
         onSpecialDutyEventChange();
@@ -2359,8 +2773,7 @@
 
       const targetEntry = ev.entries[entryIndex];
       const displayName = getUserName(targetEntry.memberEmail);
-      if (!confirm(`確定要從此更表移除「${displayName} (${targetEntry.shiftName} - ${targetEntry.post})」嗎？
-若該成員已有簽到紀錄，將會一併清除。`)) return;
+      if (!(await showCustomConfirm(`確定要從此更表移除「${displayName} (${targetEntry.shiftName} - ${targetEntry.post})」嗎？\n若該成員已有簽到紀錄，將會一併清除。`, '確認移除項目'))) return;
 
       setSyncStatus(true, '移除項目中...');
       try {
@@ -2374,7 +2787,6 @@
 
         STATE.specialDuties = updatedList;
 
-        // 同步清理對應的簽到紀錄（僅當同一活動與時段內已無該成員的其他崗位時）
         const updatedEvent = updatedList.find(e => e.eventId === eventId);
         const stillAssignedSameShift = updatedEvent?.entries.some(e =>
           (e.shiftName ?? '').toLowerCase() === (targetEntry.shiftName ?? '').toLowerCase() &&
@@ -2382,7 +2794,8 @@
         );
 
         if (!stillAssignedSameShift) {
-          const updatedLogs = await ghWriteJSON('data/attendance_logs.json', (logs) => {
+          const evMonthKey = getMonthKey(ev.date || STATE.today);
+          await ghWriteJSON(getLogsPath(evMonthKey), (logs) => {
             return logs.filter(l => !(
               l.taskType === 'SpecialDuty' &&
               l.eventId === eventId &&
@@ -2390,10 +2803,17 @@
               (l.memberEmail ?? '').toLowerCase() === (targetEntry.memberEmail ?? '').toLowerCase()
             ));
           }, `Clean up attendance log for removed Special Duty entry`);
-          STATE.allAttendanceLogs = updatedLogs;
-          STATE.currentAttendanceLogs = updatedLogs.filter(l => l.date === STATE.today);
+
+          STATE.allAttendanceLogs = STATE.allAttendanceLogs.filter(l => !(
+            l.taskType === 'SpecialDuty' &&
+            l.eventId === eventId &&
+            (l.slotName ?? '').toLowerCase() === (targetEntry.shiftName ?? '').toLowerCase() &&
+            (l.memberEmail ?? '').toLowerCase() === (targetEntry.memberEmail ?? '').toLowerCase()
+          ));
+          STATE.currentAttendanceLogs = STATE.allAttendanceLogs.filter(l => l.date === STATE.today);
         }
 
+        invalidateAnalyticsCache();
         onSpecialDutyEventChange();
         setSyncStatus(false, '已同步');
         showSaveStatus('已移除更表項目');
@@ -2419,12 +2839,13 @@
       const rawCheckInTime = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
       const calcStatus = calculateStatusByStartTime(startTime, rawCheckInTime);
 
-      const idx = STATE.allAttendanceLogs.findIndex(l =>
+      const matchFn = l =>
         l.taskType === 'SpecialDuty' &&
         l.eventId === eventId &&
         (l.slotName ?? '').toLowerCase() === shiftName.toLowerCase() &&
-        (l.memberEmail ?? '').toLowerCase() === email.toLowerCase()
-      );
+        (l.memberEmail ?? '').toLowerCase() === email.toLowerCase();
+
+      const idx = STATE.allAttendanceLogs.findIndex(matchFn);
       const oldBackup = idx !== -1 ? { ...STATE.allAttendanceLogs[idx] } : null;
 
       const newLog = {
@@ -2444,9 +2865,25 @@
         overrideReason: ''
       };
 
-      if (idx !== -1) STATE.allAttendanceLogs[idx] = newLog;
-      else STATE.allAttendanceLogs.push(newLog);
+      const applyFn = () => {
+        const i = STATE.allAttendanceLogs.findIndex(matchFn);
+        if (i !== -1) STATE.allAttendanceLogs[i] = newLog;
+        else STATE.allAttendanceLogs.push(newLog);
+        invalidateAnalyticsCache();
+      };
 
+      const rollbackFn = () => {
+        const i = STATE.allAttendanceLogs.findIndex(matchFn);
+        if (oldBackup) {
+          if (i !== -1) STATE.allAttendanceLogs[i] = oldBackup;
+          else STATE.allAttendanceLogs.push(oldBackup);
+        } else {
+          STATE.allAttendanceLogs = STATE.allAttendanceLogs.filter(l => l.logId !== newLog.logId);
+        }
+        invalidateAnalyticsCache();
+      };
+
+      applyFn();
       renderSpecialDutyTable();
 
       syncEngine.enqueue('processCheckIn', {
@@ -2459,10 +2896,7 @@
         eventId: eventId,
         rawCheckInTime: rawCheckInTime,
         status: calcStatus
-      }, () => {
-        if (oldBackup && idx !== -1) STATE.allAttendanceLogs[idx] = oldBackup;
-        else STATE.allAttendanceLogs = STATE.allAttendanceLogs.filter(l => l.logId !== newLog.logId);
-      });
+      }, applyFn, rollbackFn);
     }
 
     function openImportSpecialDutyModal() {
@@ -2603,6 +3037,7 @@
         }, `Import Special Duty: ${title} (${date})`);
 
         STATE.specialDuties = updatedList;
+        invalidateAnalyticsCache();
         setButtonLoading('btn-submit-sd-import', false);
         closeModal('modal-import-sd');
         populateSpecialDutyDropdown();
@@ -2620,7 +3055,7 @@
     async function deleteCurrentSpecialDutyEvent() {
       const eventId = document.getElementById('sd-event-select').value;
       if (!eventId) return;
-      if (!confirm('確定要刪除此 Special Duty 更表嗎？')) return;
+      if (!(await showCustomConfirm('確定要刪除此 Special Duty 更表嗎？', '確認刪除更表'))) return;
 
       setSyncStatus(true, '刪除中...');
       try {
@@ -2628,6 +3063,7 @@
           return list.filter(e => e.eventId !== eventId);
         }, `Delete Special Duty: ${eventId}`);
         STATE.specialDuties = updatedList;
+        invalidateAnalyticsCache();
         populateSpecialDutyDropdown();
         setSyncStatus(false, '已同步');
         showSaveStatus('已刪除更表');
@@ -2874,23 +3310,34 @@
       STATE.currentDailyRoster.forEach(r => {
         if ((r.memberEmail ?? '').toLowerCase() === memberEmail.toLowerCase() && slotsToUpdate.includes(r.slotName)) {
           oldFloorsBackup.push({ slotName: r.slotName, oldFloor: r.assignedFloor });
-          r.assignedFloor = newFloor;
         }
       });
 
-      renderCheckinTable();
+      const applyFn = () => {
+        STATE.currentDailyRoster.forEach(r => {
+          if ((r.memberEmail ?? '').toLowerCase() === memberEmail.toLowerCase() && slotsToUpdate.includes(r.slotName)) {
+            r.assignedFloor = newFloor;
+          }
+        });
+      };
 
-      syncEngine.enqueue('updateFloor', {
-        memberEmail,
-        targetSlot: currentSlot,
-        newFloor: String(newFloor),
-        cascadeAll: (currentSlot === 'Slot 1')
-      }, () => {
+      const rollbackFn = () => {
         oldFloorsBackup.forEach(b => {
           const r = STATE.currentDailyRoster.find(item => (item.memberEmail ?? '').toLowerCase() === memberEmail.toLowerCase() && item.slotName === b.slotName);
           if (r) r.assignedFloor = b.oldFloor;
         });
-      });
+      };
+
+      applyFn();
+      renderCheckinTable();
+
+      syncEngine.enqueue('updateFloor', {
+        date: STATE.today,
+        memberEmail,
+        targetSlot: currentSlot,
+        newFloor: String(newFloor),
+        cascadeAll: (currentSlot === 'Slot 1')
+      }, applyFn, rollbackFn);
     }
 
     function handleCheckIn(email, team, floor, customTime) {
@@ -2906,11 +3353,12 @@
 
       const calcStatus = calculateStatusByStartTime(matchedSlot?.startTime, rawCheckInTime);
 
-      const existingLogIdx = STATE.currentAttendanceLogs.findIndex(l =>
+      const matchFn = l =>
         (l.slotName ?? '').toLowerCase() === slotName.toLowerCase() &&
         (l.memberEmail ?? '').toLowerCase() === email.toLowerCase() &&
-        l.taskType === 'Regular'
-      );
+        l.taskType === 'Regular';
+
+      const existingLogIdx = STATE.currentAttendanceLogs.findIndex(matchFn);
       const oldLogBackup = existingLogIdx !== -1 ? { ...STATE.currentAttendanceLogs[existingLogIdx] } : null;
 
       const newLog = {
@@ -2929,9 +3377,31 @@
         overrideReason: customTime ? '補交點名' : ''
       };
 
-      if (existingLogIdx !== -1) STATE.currentAttendanceLogs[existingLogIdx] = newLog;
-      else STATE.currentAttendanceLogs.push(newLog);
+      const applyFn = () => {
+        const i = STATE.currentAttendanceLogs.findIndex(matchFn);
+        if (i !== -1) STATE.currentAttendanceLogs[i] = newLog;
+        else STATE.currentAttendanceLogs.push(newLog);
 
+        const allIdx = STATE.allAttendanceLogs.findIndex(l => l.date === STATE.today && matchFn(l));
+        if (allIdx !== -1) STATE.allAttendanceLogs[allIdx] = newLog;
+        else STATE.allAttendanceLogs.push(newLog);
+        invalidateAnalyticsCache();
+      };
+
+      const rollbackFn = () => {
+        const i = STATE.currentAttendanceLogs.findIndex(matchFn);
+        if (oldLogBackup) {
+          if (i !== -1) STATE.currentAttendanceLogs[i] = oldLogBackup;
+          else STATE.currentAttendanceLogs.push(oldLogBackup);
+        } else {
+          STATE.currentAttendanceLogs = STATE.currentAttendanceLogs.filter(l => l.logId !== newLog.logId);
+        }
+        STATE.allAttendanceLogs = STATE.allAttendanceLogs.filter(l => l.logId !== newLog.logId);
+        if (oldLogBackup) STATE.allAttendanceLogs.push(oldLogBackup);
+        invalidateAnalyticsCache();
+      };
+
+      applyFn();
       renderCheckinTable();
 
       syncEngine.enqueue('processCheckIn', {
@@ -2944,10 +3414,7 @@
         rawCheckInTime,
         status: calcStatus,
         overrideReason: customTime ? '補交點名' : ''
-      }, () => {
-        if (oldLogBackup && existingLogIdx !== -1) STATE.currentAttendanceLogs[existingLogIdx] = oldLogBackup;
-        else STATE.currentAttendanceLogs = STATE.currentAttendanceLogs.filter(l => l.logId !== newLog.logId);
-      });
+      }, applyFn, rollbackFn);
     }
 
     function renderAdhocTasks() {
@@ -3030,7 +3497,19 @@
         operatorName: STATE.currentUser.name
       };
 
-      STATE.currentAttendanceLogs.push(newLog);
+      const applyFn = () => {
+        if (!STATE.currentAttendanceLogs.some(l => l.logId === newLog.logId)) {
+          STATE.currentAttendanceLogs.push(newLog);
+          STATE.allAttendanceLogs.push(newLog);
+        }
+      };
+
+      const rollbackFn = () => {
+        STATE.currentAttendanceLogs = STATE.currentAttendanceLogs.filter(l => l.logId !== newLog.logId);
+        STATE.allAttendanceLogs = STATE.allAttendanceLogs.filter(l => l.logId !== newLog.logId);
+      };
+
+      applyFn();
       renderAdhocTasks();
 
       syncEngine.enqueue('processCheckIn', {
@@ -3042,10 +3521,7 @@
         taskType: 'Adhoc',
         rawCheckInTime,
         status
-      }, () => {
-        STATE.currentAttendanceLogs = STATE.currentAttendanceLogs.filter(l => l.logId !== newLog.logId);
-        renderAdhocTasks();
-      });
+      }, applyFn, rollbackFn);
     }
 
     async function deleteAdhocTask(taskId) {
@@ -3173,7 +3649,8 @@
       setSyncStatus(true, '寫入換更中...');
 
       try {
-        const updatedRoster = await ghWriteJSON('data/daily_roster.json', (list) => {
+        const currentMonth = getMonthKey(STATE.today);
+        const updatedMonthRoster = await ghWriteJSON(getRosterPath(currentMonth), (list) => {
           const nowStr = new Date().toISOString();
           list.forEach(r => {
             if (r.date === STATE.today && (r.slotName ?? '').toLowerCase() === slotName.toLowerCase() && (r.memberEmail ?? '').toLowerCase() === origEmail.toLowerCase()) {
@@ -3189,8 +3666,9 @@
           return list;
         }, `Shift cover: ${origEmail} -> ${newEmail} (${slotName})`);
 
-        STATE.allDailyRoster = updatedRoster;
-        STATE.currentDailyRoster = updatedRoster.filter(r => r.date === STATE.today);
+        STATE.allDailyRoster = mergeByUniqueKey(updatedMonthRoster, STATE.allDailyRoster, getRosterKey);
+        STATE.currentDailyRoster = STATE.allDailyRoster.filter(r => r.date === STATE.today);
+        invalidateAnalyticsCache();
         setButtonLoading('btn-submit-cover', false);
         closeModal('modal-cover');
         renderCheckinTable();
@@ -3268,7 +3746,8 @@
       setSyncStatus(true, '寫入覆寫紀錄中...');
 
       try {
-        const updatedLogs = await ghWriteJSON('data/attendance_logs.json', (list) => {
+        const targetMonth = getMonthKey(targetDate);
+        const updatedMonthLogs = await ghWriteJSON(getLogsPath(targetMonth), (list) => {
           const idx = list.findIndex(l =>
             l.date === targetDate &&
             (l.slotName ?? '').toLowerCase() === slotName.toLowerCase() &&
@@ -3295,10 +3774,11 @@
           if (idx !== -1) list[idx] = record;
           else list.push(record);
           return list;
-        }, `Override attendance: ${email} -> ${status}`);
+        }, `Override attendance (${targetMonth}): ${email} -> ${status}`);
 
-        STATE.allAttendanceLogs = updatedLogs;
-        STATE.currentAttendanceLogs = updatedLogs.filter(l => l.date === STATE.today);
+        STATE.allAttendanceLogs = mergeByUniqueKey(updatedMonthLogs, STATE.allAttendanceLogs, getLogKey);
+        STATE.currentAttendanceLogs = STATE.allAttendanceLogs.filter(l => l.date === STATE.today);
+        invalidateAnalyticsCache();
         renderCheckinTable();
         renderSpecialDutyTable();
         setSyncStatus(false, '已同步');
@@ -3374,11 +3854,48 @@
       }
     }
 
+    let customDialogResolver = null;
+    function showCustomConfirm(msg, title = '確認操作') {
+      return new Promise(resolve => {
+        customDialogResolver = resolve;
+        document.getElementById('custom-dialog-title').textContent = title;
+        document.getElementById('custom-dialog-msg').textContent = msg;
+        document.getElementById('custom-dialog-cancel').classList.remove('hidden');
+        document.getElementById('custom-dialog-icon').className = 'w-10 h-10 rounded-full bg-amber-100 text-amber-600 flex items-center justify-center shrink-0 text-lg';
+        document.getElementById('custom-dialog-icon').innerHTML = '<i class="fa-solid fa-circle-question"></i>';
+        document.getElementById('modal-custom-dialog').classList.remove('hidden');
+      });
+    }
+    function showCustomAlert(msg, title = '系統提示') {
+      return new Promise(resolve => {
+        customDialogResolver = resolve;
+        document.getElementById('custom-dialog-title').textContent = title;
+        document.getElementById('custom-dialog-msg').textContent = msg;
+        document.getElementById('custom-dialog-cancel').classList.add('hidden');
+        document.getElementById('custom-dialog-icon').className = 'w-10 h-10 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center shrink-0 text-lg';
+        document.getElementById('custom-dialog-icon').innerHTML = '<i class="fa-solid fa-circle-exclamation"></i>';
+        document.getElementById('modal-custom-dialog').classList.remove('hidden');
+      });
+    }
+    function resolveCustomDialog(result) {
+      document.getElementById('modal-custom-dialog').classList.add('hidden');
+      if (customDialogResolver) {
+        const res = customDialogResolver;
+        customDialogResolver = null;
+        res(result);
+      }
+    }
+
     function showNetworkErrorModal(msg, retryCallback) {
       lastFailedCallAction = retryCallback;
       const msgEl = document.getElementById('network-error-msg');
       if (msgEl) msgEl.textContent = msg || '無法連線至伺服器，請檢查網路連線後重試。';
       document.getElementById('modal-network-error').classList.remove('hidden');
+    }
+
+    function dismissNetworkErrorModal() {
+      syncEngine.failedBatch = [];
+      document.getElementById('modal-network-error').classList.add('hidden');
     }
 
     function retryLastOperation() {
