@@ -100,6 +100,9 @@
             <span class="text-slate-400 block text-[10px]">GitHub 同步</span>
             <span class="font-bold text-slate-600 text-[11px]" id="last-sync-time">已同步</span>
           </div>
+          <button id="btn-manual-sync" onclick="manualSyncNow()" class="hidden ml-1 bg-amber-500 hover:bg-amber-600 text-white px-2 py-1 rounded text-[10px] font-bold shadow-sm transition" title="立即將本機暫存同步至 GitHub">
+            立即同步
+          </button>
         </div>
 
         <button id="refresh-btn" onclick="refreshSystemData()" class="bg-slate-50 hover:bg-slate-100 text-slate-700 px-3 py-2 rounded-lg border border-slate-200 flex items-center space-x-1.5 transition text-xs font-semibold shadow-sm" title="手動重新整理資料">
@@ -112,6 +115,18 @@
           <span>登出</span>
         </button>
       </div>
+    </div>
+
+    <!-- 離線與待同步提示橫幅 -->
+    <div id="offline-banner" class="hidden mb-4 px-4 py-2.5 rounded-xl border text-xs flex flex-wrap items-center justify-between gap-2 bg-amber-50 border-amber-200 text-amber-900 shadow-sm">
+      <div class="flex items-center space-x-2">
+        <i class="fa-solid fa-wifi text-amber-600"></i>
+        <span id="offline-banner-text" class="font-semibold">目前處於離線模式，簽到紀錄已暫存於本機。</span>
+      </div>
+      <button onclick="manualSyncNow()" class="bg-amber-600 hover:bg-amber-700 text-white px-3 py-1 rounded-lg font-bold text-xs shadow-sm transition flex items-center space-x-1">
+        <i class="fa-solid fa-cloud-arrow-up"></i>
+        <span>立即同步</span>
+      </button>
     </div>
 
     <!-- 頁籤導覽 -->
@@ -127,6 +142,11 @@
       <button id="tab-cycle-plan" onclick="switchTab('cycle-plan')" class="tab-leader-only py-3 px-4 border-b-2 border-transparent font-medium text-slate-500 hover:text-slate-700 flex items-center space-x-2 text-sm">
         <i class="fa-solid fa-calendar-days"></i>
         <span>循環排更設定</span>
+      </button>
+      <button id="tab-absence-reports" onclick="switchTab('absence-reports')" class="tab-leader-only py-3 px-4 border-b-2 border-transparent font-medium text-slate-500 hover:text-slate-700 flex items-center space-x-2 text-sm">
+        <i class="fa-solid fa-file-pen"></i>
+        <span>缺席 Report</span>
+        <span id="absence-pending-badge" class="hidden bg-rose-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full">0</span>
       </button>
       <button id="tab-analytics" onclick="switchTab('analytics')" class="tab-leader-only py-3 px-4 border-b-2 border-transparent font-medium text-slate-500 hover:text-slate-700 flex items-center space-x-2 text-sm">
         <i class="fa-solid fa-chart-line"></i>
@@ -281,6 +301,60 @@
               </tr>
             </thead>
             <tbody id="cycle-plan-table-body" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 3.5: 缺席 REPORT 管理 -->
+    <div id="sec-absence-reports" class="hidden space-y-6">
+      <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 flex flex-wrap justify-between items-center gap-4">
+        <div class="flex flex-wrap items-center gap-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-500 mb-1">狀態篩選</label>
+            <select id="ar-status-filter" onchange="renderAbsenceReportsTab()" class="bg-slate-50 border border-slate-300 text-slate-900 text-sm rounded-lg p-2 focus:ring-indigo-500">
+              <option value="ACTIVE">全部未消失</option>
+              <option value="PENDING">僅顯示未提交</option>
+              <option value="SUBMITTED">僅顯示已提交（待消失）</option>
+              <option value="DISMISSED" class="tab-admin-only hidden">已消失 / 歷史紀錄</option>
+            </select>
+          </div>
+          <div class="tab-admin-only hidden">
+            <label class="block text-xs font-bold text-slate-500 mb-1">篩選隊伍 (Team)</label>
+            <select id="ar-team-filter" onchange="renderAbsenceReportsTab()" class="bg-slate-50 border border-slate-300 text-slate-900 text-sm rounded-lg p-2 focus:ring-indigo-500">
+              <option value="ALL">顯示所有 Team</option>
+            </select>
+          </div>
+          <div class="text-xs text-slate-500 mt-5" id="ar-scope-hint">--</div>
+        </div>
+
+        <div class="flex items-center space-x-2 text-xs">
+          <span class="text-slate-500 font-semibold">已交後自動消失天數：</span>
+          <select id="ar-autohide-days" onchange="updateAbsenceAutoHideDays()" class="tab-admin-only hidden bg-slate-50 border border-slate-300 text-slate-900 text-xs rounded-lg px-2.5 py-1.5 font-bold focus:ring-indigo-500">
+            <option value="3">3 天</option>
+            <option value="5">5 天</option>
+            <option value="7" selected>7 天</option>
+            <option value="14">14 天</option>
+            <option value="30">30 天</option>
+          </select>
+          <span id="ar-autohide-readonly" class="font-bold text-indigo-600 bg-indigo-50 px-2.5 py-1 rounded-lg">7 天</span>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-sm">
+            <thead class="bg-slate-50 text-slate-500 border-b border-slate-200 text-xs">
+              <tr>
+                <th class="px-4 py-3 font-semibold">日期 / 時段</th>
+                <th class="px-4 py-3 font-semibold">成員姓名</th>
+                <th class="px-4 py-3 font-semibold">Team</th>
+                <th class="px-4 py-3 font-semibold">Report 狀態</th>
+                <th class="px-4 py-3 font-semibold">答覆內容</th>
+                <th class="px-4 py-3 font-semibold text-right">操作</th>
+              </tr>
+            </thead>
+            <tbody id="ar-table-body" class="divide-y divide-slate-100"></tbody>
           </table>
         </div>
       </div>
@@ -825,6 +899,35 @@
     </div>
   </div>
 
+  <!-- MODAL: 填寫 / 修改缺席 Report 答覆 -->
+  <div id="modal-absence-report" class="hidden fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-xl shadow-xl max-w-md w-full p-6 space-y-4">
+      <div class="flex justify-between items-center border-b pb-2">
+        <h3 class="text-base font-bold text-slate-800">填寫 / 修改缺席 Report 答覆</h3>
+        <button onclick="closeModal('modal-absence-report')" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark text-lg"></i></button>
+      </div>
+      <input type="hidden" id="ar-modal-key">
+      <input type="hidden" id="ar-modal-date">
+      <input type="hidden" id="ar-modal-slot">
+      <input type="hidden" id="ar-modal-email">
+      <input type="hidden" id="ar-modal-team">
+      <input type="hidden" id="ar-modal-tasktype">
+      <input type="hidden" id="ar-modal-eventid">
+      <div class="bg-slate-50 p-3 rounded-lg border border-slate-200 text-xs space-y-1">
+        <div><span class="text-slate-500">成員：</span><span id="ar-modal-member-label" class="font-bold text-slate-800">--</span></div>
+        <div><span class="text-slate-500">缺席時段：</span><span id="ar-modal-duty-label" class="font-semibold text-indigo-700">--</span></div>
+      </div>
+      <div>
+        <label class="block text-xs font-bold text-slate-600 mb-1">Member 提交的 Report / 缺席答覆 *</label>
+        <textarea id="ar-modal-reply" rows="4" placeholder="請輸入或貼上隊員提交的缺席原因／檢討內容..." class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500"></textarea>
+      </div>
+      <div class="flex justify-end space-x-2 pt-2 border-t">
+        <button onclick="closeModal('modal-absence-report')" class="px-4 py-2 bg-slate-100 text-slate-600 text-xs font-bold rounded-lg">取消</button>
+        <button onclick="submitAbsenceReportReply()" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-lg shadow">儲存並標記已交</button>
+      </div>
+    </div>
+  </div>
+
   <!-- MODAL: 新增臨時任務 -->
   <div id="modal-adhoc" class="hidden fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
     <div class="bg-white rounded-xl shadow-xl max-w-md w-full p-6 space-y-4">
@@ -894,7 +997,11 @@
       historyLoadPromise: null,
       analyticsCache: null,
       legacyRosterCount: 0,
-      legacyLogsCount: 0
+      legacyLogsCount: 0,
+      isOfflineMode: false,
+      pendingKeys: new Set(),
+      absenceReports: [],
+      absenceAutoHideDays: 7
     };
 
     const FLOOR_OPTIONS = ['巡邏', 'G', '2', '3', '4', '5'];
@@ -960,9 +1067,141 @@
       return new TextDecoder('utf-8').decode(bytes);
     }
 
+    // ==========================================
+    // 離線快取資料庫 (IndexedDB + localStorage 備援) 與逾時控制
+    // ==========================================
+    const OFFLINE_QUEUE_PREFIX = 'PREFECT_OFFLINE_QUEUE_V2::';
+    const OFFLINE_SNAP_FALLBACK_PREFIX = 'PREFECT_OFFLINE_SNAP_V2::';
+
+    function getAccountStorageSuffix() {
+      return `${AUTH.owner || DEFAULT_OWNER}/${AUTH.repo || DEFAULT_REPO}/${(AUTH.email || '').toLowerCase()}`;
+    }
+
+    async function fetchWithTimeout(url, options = {}, timeoutMs = 12000) {
+      if (!navigator.onLine) {
+        const err = new Error('目前無網路連線 (Offline)');
+        err.isNetworkError = true;
+        throw err;
+      }
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        const res = await fetch(url, { ...options, signal: controller.signal });
+        return res;
+      } catch (err) {
+        if (err.name === 'AbortError') {
+          const timeoutErr = new Error('網路連線逾時，請稍後重試');
+          timeoutErr.isNetworkError = true;
+          throw timeoutErr;
+        }
+        err.isNetworkError = true;
+        throw err;
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    function isNetworkOrTransientError(err) {
+      if (!err) return false;
+      if (err.isAuthError || err.isWhitelistError) return false;
+      if (err.isNetworkError) return true;
+      if (!navigator.onLine) return true;
+      const msg = String(err.message || '');
+      return (
+        err.name === 'AbortError' ||
+        err.name === 'TypeError' ||
+        msg.includes('Failed to fetch') ||
+        msg.includes('NetworkError') ||
+        msg.includes('Load failed') ||
+        msg.includes('逾時') ||
+        msg.includes('Offline') ||
+        msg.includes('衝突') ||
+        msg.includes('500') ||
+        msg.includes('502') ||
+        msg.includes('503') ||
+        msg.includes('504')
+      );
+    }
+
+    const OfflineDB = {
+      dbName: 'prefect_attendance_offline_v1',
+      storeName: 'snapshots',
+      open() {
+        return new Promise((resolve, reject) => {
+          if (!('indexedDB' in window)) {
+            reject(new Error('IndexedDB unavailable'));
+            return;
+          }
+          const req = indexedDB.open(this.dbName, 1);
+          req.onupgradeneeded = (e) => {
+            const db = e.target.result;
+            if (!db.objectStoreNames.contains(this.storeName)) {
+              db.createObjectStore(this.storeName, { keyPath: 'id' });
+            }
+          };
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        });
+      },
+      async saveSnapshot(snapshot) {
+        const key = getAccountStorageSuffix();
+        const record = { id: key, savedAt: new Date().toISOString(), ...snapshot };
+        try {
+          const db = await this.open();
+          await new Promise((resolve, reject) => {
+            const tx = db.transaction(this.storeName, 'readwrite');
+            tx.objectStore(this.storeName).put(record);
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => reject(tx.error);
+          });
+        } catch (e) {
+          try {
+            localStorage.setItem(OFFLINE_SNAP_FALLBACK_PREFIX + key, JSON.stringify(record));
+          } catch (lsErr) {
+            console.warn('離線快取儲存失敗:', lsErr);
+          }
+        }
+      },
+      async loadSnapshot() {
+        const key = getAccountStorageSuffix();
+        try {
+          const db = await this.open();
+          const res = await new Promise((resolve, reject) => {
+            const tx = db.transaction(this.storeName, 'readonly');
+            const req = tx.objectStore(this.storeName).get(key);
+            req.onsuccess = () => resolve(req.result || null);
+            req.onerror = () => reject(req.error);
+          });
+          if (res) return res;
+        } catch (e) {}
+        try {
+          const raw = localStorage.getItem(OFFLINE_SNAP_FALLBACK_PREFIX + key);
+          return raw ? JSON.parse(raw) : null;
+        } catch (e) {
+          return null;
+        }
+      }
+    };
+
+    function saveCurrentSnapshotToCache() {
+      if (!AUTH.email || !STATE.currentUser) return;
+      OfflineDB.saveSnapshot({
+        users: STATE.allUsers,
+        calendarList: STATE.allCalendar,
+        timetable: STATE.timetable,
+        cyclePlans: STATE.cyclePlans,
+        allDailyRoster: STATE.allDailyRoster,
+        allAttendanceLogs: STATE.allAttendanceLogs,
+        allAdhocTasks: STATE.allAdhocTasks,
+        specialDuties: STATE.specialDuties,
+        absenceReports: STATE.absenceReports,
+        absenceAutoHideDays: STATE.absenceAutoHideDays
+      });
+    }
+
     async function ghListDir(dirPath) {
       const url = `https://api.github.com/repos/${AUTH.owner}/${AUTH.repo}/contents/${dirPath}?t=${Date.now()}`;
-      const res = await fetch(url, {
+      const res = await fetchWithTimeout(url, {
         headers: {
           'Authorization': `Bearer ${AUTH.token}`,
           'Accept': 'application/vnd.github.v3+json'
@@ -976,7 +1215,7 @@
 
     async function ghReadBlobBySha(sha) {
       const url = `https://api.github.com/repos/${AUTH.owner}/${AUTH.repo}/git/blobs/${sha}?t=${Date.now()}`;
-      const res = await fetch(url, {
+      const res = await fetchWithTimeout(url, {
         headers: {
           'Authorization': `Bearer ${AUTH.token}`,
           'Accept': 'application/vnd.github.v3+json'
@@ -989,7 +1228,7 @@
 
     async function ghReadJSON(path, fallbackValue = []) {
       const url = `https://api.github.com/repos/${AUTH.owner}/${AUTH.repo}/contents/${path}?t=${Date.now()}`;
-      const res = await fetch(url, {
+      const res = await fetchWithTimeout(url, {
         headers: {
           'Authorization': `Bearer ${AUTH.token}`,
           'Accept': 'application/vnd.github.v3+json'
@@ -1015,11 +1254,15 @@
             return await ghReadBlobBySha(target.sha);
           }
         }
-        throw new Error(`GitHub 讀取失敗 (403): 請檢查 Token 權限`);
+        const e = new Error(`GitHub 讀取失敗 (403): 請檢查 Token 權限`);
+        e.isAuthError = true;
+        throw e;
       }
 
       if (!res.ok) {
-        throw new Error(`GitHub 讀取失敗 (${res.status}): 請檢查 Token 權限或資料檔案是否已建立`);
+        const e = new Error(`GitHub 讀取失敗 (${res.status}): 請檢查 Token 權限或資料檔案是否已建立`);
+        if (res.status === 401 || res.status === 403) e.isAuthError = true;
+        throw e;
       }
 
       const data = await res.json();
@@ -1057,7 +1300,7 @@
             body.sha = FILE_SHAS[path];
           }
 
-          const res = await fetch(url, {
+          const res = await fetchWithTimeout(url, {
             method: 'PUT',
             headers: {
               'Authorization': `Bearer ${AUTH.token}`,
@@ -1065,7 +1308,7 @@
               'Content-Type': 'application/json'
             },
             body: JSON.stringify(body)
-          });
+          }, 15000);
 
           if (res.ok) {
             const result = await res.json();
@@ -1079,8 +1322,10 @@
             await new Promise(r => setTimeout(r, backoff));
             continue;
           }
-          if (res.status === 403 || res.status === 404) {
-            throw new Error('寫入權限不足：請確認你使用的是具備 Read and write 權限的 Token。');
+          if (res.status === 401 || res.status === 403 || res.status === 404) {
+            const e = new Error('寫入權限不足：請確認你使用的是具備 Read and write 權限的 Token。');
+            e.isAuthError = true;
+            throw e;
           }
           throw new Error(`GitHub 寫入失敗 (${res.status})`);
         }
@@ -1149,97 +1394,347 @@
     }
 
     // ==========================================
-    // 批次同步引擎（按月分檔寫入 + 保留失敗佇列供重試）
+    // 離線持久化批次同步引擎（本機佇列不回滾 + 斷線自動補傳）
     // ==========================================
     class AttendanceSyncEngine {
       constructor() {
         this.queue = [];
-        this.failedBatch = [];
         this.debounceTimer = null;
         this.isSyncing = false;
       }
 
-      enqueue(actionType, payload, applyFn, rollbackFn) {
-        this.queue.push({ actionType, payload, applyFn, rollbackFn });
-        setSyncStatus(true, '等待同步中...');
+      getQueueStorageKey() {
+        return OFFLINE_QUEUE_PREFIX + getAccountStorageSuffix();
+      }
+
+      loadQueue() {
+        try {
+          const raw = localStorage.getItem(this.getQueueStorageKey());
+          const parsed = raw ? JSON.parse(raw) : [];
+          this.queue = Array.isArray(parsed) ? parsed : [];
+        } catch (e) {
+          this.queue = [];
+        }
+        this.rebuildPendingKeys();
+        this.updateOfflineUI();
+      }
+
+      saveQueue() {
+        try {
+          if (this.queue.length === 0) {
+            localStorage.removeItem(this.getQueueStorageKey());
+          } else {
+            localStorage.setItem(this.getQueueStorageKey(), JSON.stringify(this.queue));
+          }
+        } catch (e) {
+          console.warn('無法儲存離線佇列:', e);
+        }
+        this.rebuildPendingKeys();
+        this.updateOfflineUI();
+      }
+
+      getActionDedupeKey(actionType, p) {
+        if (actionType === 'processCheckIn' || actionType === 'overrideAttendance') {
+          return `log::${p.date || STATE.today}__${(p.slotName || '').trim().toLowerCase()}__${(p.memberEmail || '').trim().toLowerCase()}__${p.taskType || 'Regular'}__${p.eventId || ''}`;
+        }
+        if (actionType === 'updateFloor') {
+          return `floor::${p.date || STATE.today}__${p.targetSlot}__${(p.memberEmail || '').trim().toLowerCase()}`;
+        }
+        if (actionType === 'shiftCover') {
+          return `cover::${p.date || STATE.today}__${(p.slotName || '').trim().toLowerCase()}__${(p.origEmail || '').trim().toLowerCase()}`;
+        }
+        if (actionType === 'absenceReport' || actionType === 'absenceDismiss') {
+          return `ar::${p.reportKey}`;
+        }
+        if (actionType === 'absenceConfig') {
+          return `ar_config`;
+        }
+        return `${actionType}::${Date.now()}::${Math.random()}`;
+      }
+
+      rebuildPendingKeys() {
+        const keys = new Set();
+        this.queue.forEach(item => {
+          const p = item.payload || {};
+          if (item.actionType === 'processCheckIn' || item.actionType === 'overrideAttendance') {
+            keys.add(`log::${p.date || STATE.today}__${(p.slotName || '').trim().toLowerCase()}__${(p.memberEmail || '').trim().toLowerCase()}__${p.taskType || 'Regular'}__${p.eventId || ''}`);
+          } else if (item.actionType === 'updateFloor') {
+            const slots = (p.cascadeAll && p.targetSlot === 'Slot 1') ? ['Slot 1', 'Slot 2', 'Slot 3', 'Slot 4'] : [p.targetSlot];
+            slots.forEach(sl => {
+              keys.add(`floor::${p.date || STATE.today}__${sl}__${(p.memberEmail || '').trim().toLowerCase()}`);
+            });
+          } else if (item.actionType === 'shiftCover') {
+            keys.add(`cover::${p.date || STATE.today}__${(p.slotName || '').trim().toLowerCase()}__${(p.newEmail || '').trim().toLowerCase()}`);
+          } else if (item.actionType === 'absenceReport' || item.actionType === 'absenceDismiss') {
+            keys.add(`ar::${p.reportKey}`);
+          }
+        });
+        STATE.pendingKeys = keys;
+      }
+
+      updateOfflineUI() {
+        const banner = document.getElementById('offline-banner');
+        const bannerText = document.getElementById('offline-banner-text');
+        const manualBtn = document.getElementById('btn-manual-sync');
+        const pendingCount = this.queue.length;
+        const offline = !navigator.onLine || STATE.isOfflineMode;
+
+        if (manualBtn) {
+          if (pendingCount > 0) manualBtn.classList.remove('hidden');
+          else manualBtn.classList.add('hidden');
+        }
+
+        if (banner && bannerText) {
+          if (offline || pendingCount > 0) {
+            banner.classList.remove('hidden');
+            if (!navigator.onLine) {
+              bannerText.textContent = pendingCount > 0
+                ? `目前無網路連線（離線模式）：已有 ${pendingCount} 筆變更暫存於本機，連上 WiFi 後將自動補傳。`
+                : '目前無網路連線（離線模式）：系統使用本機快取運作，可照常點名與編輯。';
+            } else if (pendingCount > 0) {
+              bannerText.textContent = `尚有 ${pendingCount} 筆本機簽到/異動待同步至 GitHub。`;
+            } else {
+              bannerText.textContent = '目前使用本機快取資料運作中，連上網路後可點擊右側或上方「重新整理」取得最新資料。';
+            }
+          } else {
+            banner.classList.add('hidden');
+          }
+        }
+
+        if (!this.isSyncing) {
+          if (!navigator.onLine) {
+            setSyncStatus(false, pendingCount > 0 ? `離線暫存 (${pendingCount} 筆)` : '離線模式');
+          } else if (pendingCount > 0) {
+            setSyncStatus(true, `待同步 (${pendingCount} 筆)`);
+          }
+        }
+      }
+
+      enqueue(actionType, payload) {
+        const dedupeKey = this.getActionDedupeKey(actionType, payload);
+        const newItem = {
+          id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+          dedupeKey,
+          actionType,
+          payload: { ...payload, queuedAt: new Date().toISOString() }
+        };
+
+        // 同一筆紀錄若有尚未上傳的舊操作，以最新操作覆蓋
+        const existingIdx = this.queue.findIndex(q => q.dedupeKey === dedupeKey);
+        if (existingIdx !== -1) {
+          this.queue[existingIdx] = newItem;
+        } else {
+          this.queue.push(newItem);
+        }
+
+        this.saveQueue();
+        saveCurrentSnapshotToCache();
+
+        if (!navigator.onLine) {
+          showSaveStatus(`離線中，已暫存於本機（共 ${this.queue.length} 筆待同步）`);
+          return;
+        }
+
+        setSyncStatus(true, `待同步 (${this.queue.length} 筆)...`);
         this.scheduleSync();
       }
 
       scheduleSync() {
         clearTimeout(this.debounceTimer);
+        if (!navigator.onLine || this.queue.length === 0) return;
         if (this.queue.length >= 6) {
-          this.flushQueue();
+          this.flushQueue(false);
         } else {
-          this.debounceTimer = setTimeout(() => this.flushQueue(), 700);
+          this.debounceTimer = setTimeout(() => this.flushQueue(false), 700);
         }
       }
 
-      retryFailedBatch() {
-        if (this.failedBatch.length === 0) {
-          this.flushQueue();
+      applyPendingQueueToState() {
+        if (!this.queue || this.queue.length === 0) {
+          this.rebuildPendingKeys();
+          this.updateOfflineUI();
           return;
         }
-        const toRetry = [...this.failedBatch];
-        this.failedBatch = [];
-        toRetry.forEach(item => {
-          if (item.applyFn) item.applyFn();
+        this.queue.forEach(item => {
+          const p = item.payload || {};
+          if (item.actionType === 'updateFloor') {
+            const targetDate = p.date || STATE.today;
+            const slotsToUpdate = (p.cascadeAll && p.targetSlot === 'Slot 1') ? ['Slot 1', 'Slot 2', 'Slot 3', 'Slot 4'] : [p.targetSlot];
+            STATE.allDailyRoster.forEach(r => {
+              if (r.date === targetDate && (r.memberEmail ?? '').toLowerCase() === (p.memberEmail ?? '').toLowerCase() && slotsToUpdate.includes(r.slotName)) {
+                r.assignedFloor = String(p.newFloor);
+              }
+            });
+          } else if (item.actionType === 'shiftCover') {
+            const targetDate = p.date || STATE.today;
+            STATE.allDailyRoster.forEach(r => {
+              if (r.date === targetDate && (r.slotName ?? '').toLowerCase() === (p.slotName ?? '').toLowerCase() && (r.memberEmail ?? '').toLowerCase() === (p.origEmail ?? '').toLowerCase()) {
+                r.memberEmail = p.newEmail;
+                r.assignedFloor = String(p.floor);
+                r.isShiftCover = true;
+                r.originalMemberEmail = p.origEmail;
+              }
+            });
+          } else if (item.actionType === 'processCheckIn' || item.actionType === 'overrideAttendance') {
+            const targetDate = p.date || STATE.today;
+            const targetType = p.taskType || 'Regular';
+            const isOverride = item.actionType === 'overrideAttendance';
+            const matchFn = l =>
+              l.date === targetDate &&
+              (l.slotName ?? '').toLowerCase() === (p.slotName ?? '').toLowerCase() &&
+              (l.memberEmail ?? '').toLowerCase() === (p.memberEmail ?? '').toLowerCase() &&
+              l.taskType === targetType &&
+              (l.eventId || '') === (p.eventId || '');
+            const idx = STATE.allAttendanceLogs.findIndex(matchFn);
+            const record = {
+              logId: idx !== -1 ? STATE.allAttendanceLogs[idx].logId : ('PENDING-' + item.id),
+              date: targetDate,
+              slotName: p.slotName,
+              memberEmail: p.memberEmail,
+              dutyTeam: p.dutyTeam,
+              assignedFloor: String(p.assignedFloor),
+              taskType: targetType,
+              eventId: p.eventId || '',
+              rawCheckInTime: p.rawCheckInTime,
+              status: p.status,
+              isOverridden: isOverride,
+              operatorEmail: p.operatorEmail || STATE.currentUser?.email || AUTH.email,
+              operatorName: p.operatorName || STATE.currentUser?.name || AUTH.email,
+              overrideReason: p.overrideReason || ''
+            };
+            if (idx !== -1) STATE.allAttendanceLogs[idx] = record;
+            else STATE.allAttendanceLogs.push(record);
+          } else if (item.actionType === 'absenceReport') {
+            const idx = STATE.absenceReports.findIndex(r => r.reportKey === p.reportKey);
+            const rec = {
+              ...(idx !== -1 ? STATE.absenceReports[idx] : {}),
+              reportKey: p.reportKey,
+              date: p.date,
+              slotName: p.slotName,
+              memberEmail: p.memberEmail,
+              dutyTeam: p.dutyTeam,
+              taskType: p.taskType,
+              eventId: p.eventId || '',
+              replyText: p.replyText,
+              status: 'submitted',
+              submittedAt: p.submittedAt,
+              submittedByEmail: p.submittedByEmail,
+              submittedByName: p.submittedByName,
+              isDismissed: false
+            };
+            if (idx !== -1) STATE.absenceReports[idx] = rec;
+            else STATE.absenceReports.push(rec);
+          } else if (item.actionType === 'absenceDismiss') {
+            const idx = STATE.absenceReports.findIndex(r => r.reportKey === p.reportKey);
+            if (idx !== -1) {
+              STATE.absenceReports[idx].isDismissed = Boolean(p.isDismissed);
+              STATE.absenceReports[idx].dismissedAt = p.dismissedAt || '';
+              STATE.absenceReports[idx].dismissedByName = p.dismissedByName || '';
+            } else {
+              STATE.absenceReports.push({
+                reportKey: p.reportKey,
+                date: p.date,
+                slotName: p.slotName,
+                memberEmail: p.memberEmail,
+                dutyTeam: p.dutyTeam,
+                taskType: p.taskType,
+                eventId: p.eventId || '',
+                replyText: '',
+                status: 'submitted',
+                submittedAt: p.dismissedAt || new Date().toISOString(),
+                isDismissed: Boolean(p.isDismissed),
+                dismissedAt: p.dismissedAt || '',
+                dismissedByName: p.dismissedByName || ''
+              });
+            }
+          } else if (item.actionType === 'absenceConfig') {
+            STATE.absenceAutoHideDays = Number(p.autoHideDays) || 7;
+          }
         });
-        this.queue = [...toRetry, ...this.queue];
-        renderCheckinTable();
-        renderSpecialDutyTable();
-        renderAdhocTasks();
-        this.flushQueue();
+        STATE.currentDailyRoster = STATE.allDailyRoster.filter(r => r.date === STATE.today);
+        STATE.currentAttendanceLogs = STATE.allAttendanceLogs.filter(l => l.date === STATE.today);
+        invalidateAnalyticsCache();
+        this.rebuildPendingKeys();
+        this.updateOfflineUI();
       }
 
-      async flushQueue() {
-        if (this.isSyncing || this.queue.length === 0) return;
+      async flushQueue(isManual = false) {
+        if (this.isSyncing || this.queue.length === 0) {
+          this.updateOfflineUI();
+          return;
+        }
+        if (!navigator.onLine) {
+          this.updateOfflineUI();
+          if (isManual) showSaveStatus(`目前無網路連線，已保留 ${this.queue.length} 筆待同步紀錄`);
+          return;
+        }
+
         this.isSyncing = true;
-        setSyncStatus(true, '寫入 GitHub 中...');
+        setSyncStatus(true, `同步中 (${this.queue.length} 筆)...`);
 
         const currentBatch = [...this.queue];
-        this.queue = [];
+        const processedIds = new Set();
 
         try {
           const floorActions = currentBatch.filter(i => i.actionType === 'updateFloor');
-          const checkinActions = currentBatch.filter(i => i.actionType === 'processCheckIn');
+          const coverActions = currentBatch.filter(i => i.actionType === 'shiftCover');
+          const logActions = currentBatch.filter(i => i.actionType === 'processCheckIn' || i.actionType === 'overrideAttendance');
 
-          if (floorActions.length > 0) {
-            const floorByMonth = {};
-            floorActions.forEach(item => {
+          // 1. 合併排更異動 (樓層調整 + 換更) 按月份寫入
+          const rosterActions = [...floorActions, ...coverActions];
+          if (rosterActions.length > 0) {
+            const rosterByMonth = {};
+            rosterActions.forEach(item => {
               const mKey = getMonthKey(item.payload.date || STATE.today);
-              if (!floorByMonth[mKey]) floorByMonth[mKey] = [];
-              floorByMonth[mKey].push(item);
+              if (!rosterByMonth[mKey]) rosterByMonth[mKey] = [];
+              rosterByMonth[mKey].push(item);
             });
 
-            for (const [mKey, items] of Object.entries(floorByMonth)) {
+            for (const [mKey, items] of Object.entries(rosterByMonth)) {
               const updatedMonthRoster = await ghWriteJSON(getRosterPath(mKey), (rosterList) => {
                 const nowStr = new Date().toISOString();
                 items.forEach(item => {
                   const p = item.payload;
                   const targetDate = p.date || STATE.today;
-                  const slotsToUpdate = (p.cascadeAll && p.targetSlot === 'Slot 1')
-                    ? ['Slot 1', 'Slot 2', 'Slot 3', 'Slot 4']
-                    : [p.targetSlot];
-                  rosterList.forEach(r => {
-                    if (r.date === targetDate && (r.memberEmail ?? '').toLowerCase() === p.memberEmail.toLowerCase() && slotsToUpdate.includes(r.slotName)) {
-                      r.assignedFloor = p.newFloor;
-                      r.updatedByEmail = STATE.currentUser.email;
-                      r.updatedByName = STATE.currentUser.name;
-                      r.lastUpdatedAt = nowStr;
-                    }
-                  });
+                  if (item.actionType === 'updateFloor') {
+                    const slotsToUpdate = (p.cascadeAll && p.targetSlot === 'Slot 1')
+                      ? ['Slot 1', 'Slot 2', 'Slot 3', 'Slot 4']
+                      : [p.targetSlot];
+                    rosterList.forEach(r => {
+                      if (r.date === targetDate && (r.memberEmail ?? '').toLowerCase() === p.memberEmail.toLowerCase() && slotsToUpdate.includes(r.slotName)) {
+                        r.assignedFloor = p.newFloor;
+                        r.updatedByEmail = STATE.currentUser.email;
+                        r.updatedByName = STATE.currentUser.name;
+                        r.lastUpdatedAt = nowStr;
+                      }
+                    });
+                  } else if (item.actionType === 'shiftCover') {
+                    rosterList.forEach(r => {
+                      if (r.date === targetDate && (r.slotName ?? '').toLowerCase() === (p.slotName ?? '').toLowerCase() && (r.memberEmail ?? '').toLowerCase() === (p.origEmail ?? '').toLowerCase()) {
+                        r.memberEmail = p.newEmail;
+                        r.assignedFloor = String(p.floor);
+                        r.isShiftCover = true;
+                        r.originalMemberEmail = p.origEmail;
+                        r.updatedByEmail = STATE.currentUser.email;
+                        r.updatedByName = STATE.currentUser.name;
+                        r.lastUpdatedAt = nowStr;
+                      }
+                    });
+                  }
                 });
                 return rosterList;
-              }, `Update assigned floors (${mKey})`);
+              }, `Sync roster updates (${mKey}: ${items.length} changes)`);
 
               STATE.allDailyRoster = mergeByUniqueKey(updatedMonthRoster, STATE.allDailyRoster, getRosterKey);
               STATE.currentDailyRoster = STATE.allDailyRoster.filter(r => r.date === STATE.today);
+              items.forEach(i => processedIds.add(i.id));
             }
           }
 
-          if (checkinActions.length > 0) {
+          // 2. 合併簽到與覆寫紀錄按月份寫入
+          if (logActions.length > 0) {
             const logsByMonth = {};
-            checkinActions.forEach(item => {
+            logActions.forEach(item => {
               const mKey = getMonthKey(item.payload.date || STATE.today);
               if (!logsByMonth[mKey]) logsByMonth[mKey] = [];
               logsByMonth[mKey].push(item);
@@ -1251,6 +1746,7 @@
                   const p = item.payload;
                   const targetDate = p.date || STATE.today;
                   const targetType = p.taskType || 'Regular';
+                  const isOverride = item.actionType === 'overrideAttendance';
                   const idx = logsList.findIndex(l =>
                     l.date === targetDate &&
                     (l.slotName ?? '').toLowerCase() === (p.slotName ?? '').toLowerCase() &&
@@ -1270,9 +1766,9 @@
                     eventId: p.eventId || '',
                     rawCheckInTime: p.rawCheckInTime,
                     status: p.status,
-                    isOverridden: false,
-                    operatorEmail: STATE.currentUser.email,
-                    operatorName: STATE.currentUser.name,
+                    isOverridden: isOverride,
+                    operatorEmail: p.operatorEmail || STATE.currentUser.email,
+                    operatorName: p.operatorName || STATE.currentUser.name,
                     overrideReason: p.overrideReason || ''
                   };
 
@@ -1280,33 +1776,156 @@
                   else logsList.push(record);
                 });
                 return logsList;
-              }, `Batch check-in (${mKey}: ${items.length} records)`);
+              }, `Batch sync attendance (${mKey}: ${items.length} records)`);
 
               STATE.allAttendanceLogs = mergeByUniqueKey(updatedMonthLogs, STATE.allAttendanceLogs, getLogKey);
               STATE.currentAttendanceLogs = STATE.allAttendanceLogs.filter(l => l.date === STATE.today);
+              items.forEach(i => processedIds.add(i.id));
             }
           }
 
+          // 3. 合併缺席 Report 與設定寫入 data/absence_reports.json
+          const arActions = currentBatch.filter(i => i.actionType === 'absenceReport' || i.actionType === 'absenceDismiss' || i.actionType === 'absenceConfig');
+          if (arActions.length > 0) {
+            const updatedDoc = await ghWriteJSON('data/absence_reports.json', (rawDoc) => {
+              const docObj = Array.isArray(rawDoc)
+                ? { config: { autoHideDays: STATE.absenceAutoHideDays || 7 }, reports: rawDoc }
+                : {
+                    config: { autoHideDays: rawDoc?.config?.autoHideDays || STATE.absenceAutoHideDays || 7 },
+                    reports: Array.isArray(rawDoc?.reports) ? rawDoc.reports : []
+                  };
+
+              arActions.forEach(item => {
+                const p = item.payload;
+                if (item.actionType === 'absenceConfig') {
+                  docObj.config.autoHideDays = Number(p.autoHideDays) || 7;
+                } else if (item.actionType === 'absenceReport') {
+                  const idx = docObj.reports.findIndex(r => r.reportKey === p.reportKey);
+                  const rec = {
+                    ...(idx !== -1 ? docObj.reports[idx] : {}),
+                    reportKey: p.reportKey,
+                    date: p.date,
+                    slotName: p.slotName,
+                    memberEmail: p.memberEmail,
+                    dutyTeam: p.dutyTeam,
+                    taskType: p.taskType,
+                    eventId: p.eventId || '',
+                    replyText: p.replyText,
+                    status: 'submitted',
+                    submittedAt: p.submittedAt,
+                    submittedByEmail: p.submittedByEmail,
+                    submittedByName: p.submittedByName,
+                    isDismissed: false
+                  };
+                  if (idx !== -1) docObj.reports[idx] = rec;
+                  else docObj.reports.push(rec);
+                } else if (item.actionType === 'absenceDismiss') {
+                  const idx = docObj.reports.findIndex(r => r.reportKey === p.reportKey);
+                  if (idx !== -1) {
+                    docObj.reports[idx].isDismissed = Boolean(p.isDismissed);
+                    docObj.reports[idx].dismissedAt = p.dismissedAt || '';
+                    docObj.reports[idx].dismissedByName = p.dismissedByName || '';
+                  } else {
+                    docObj.reports.push({
+                      reportKey: p.reportKey,
+                      date: p.date,
+                      slotName: p.slotName,
+                      memberEmail: p.memberEmail,
+                      dutyTeam: p.dutyTeam,
+                      taskType: p.taskType,
+                      eventId: p.eventId || '',
+                      replyText: '',
+                      status: 'submitted',
+                      submittedAt: p.dismissedAt || new Date().toISOString(),
+                      isDismissed: Boolean(p.isDismissed),
+                      dismissedAt: p.dismissedAt || '',
+                      dismissedByName: p.dismissedByName || ''
+                    });
+                  }
+                }
+              });
+              return docObj;
+            }, `Sync absence reports (${arActions.length} changes)`);
+
+            STATE.absenceAutoHideDays = Number(updatedDoc?.config?.autoHideDays) || 7;
+            STATE.absenceReports = Array.isArray(updatedDoc?.reports) ? updatedDoc.reports : [];
+            arActions.forEach(i => processedIds.add(i.id));
+          }
+
+          // 只移除已成功寫入 GitHub 的項目，保留同步期間新加入的項目
+          this.queue = this.queue.filter(q => !processedIds.has(q.id));
+          STATE.isOfflineMode = false;
           this.isSyncing = false;
-          setSyncStatus(false, '已同步');
-          showSaveStatus('變更已儲存至 GitHub');
-          if (this.queue.length > 0) this.scheduleSync();
-        } catch (err) {
-          this.isSyncing = false;
-          setSyncStatus(false, '同步失敗');
-          console.error('Batch Sync Error:', err);
-          // 保留失敗的批次以便「重試操作」能真正重送
-          this.failedBatch = [...this.failedBatch, ...currentBatch];
-          currentBatch.forEach(item => { if (item.rollbackFn) item.rollbackFn(); });
+          this.saveQueue();
+          saveCurrentSnapshotToCache();
+
           renderCheckinTable();
           renderSpecialDutyTable();
           renderAdhocTasks();
-          showNetworkErrorModal(err.message || '簽到寫入失敗，請檢查連線或 Token 權限。', () => this.retryFailedBatch());
+          renderAbsenceReportsTab();
+
+          if (this.queue.length === 0) {
+            setSyncStatus(false, '已同步');
+            showSaveStatus('所有變更已同步至 GitHub');
+          } else {
+            this.scheduleSync();
+          }
+        } catch (err) {
+          this.isSyncing = false;
+          // 部分成功的月份先從佇列移除，失敗的保留在佇列中，絕不回滾畫面！
+          if (processedIds.size > 0) {
+            this.queue = this.queue.filter(q => !processedIds.has(q.id));
+          }
+          this.saveQueue();
+          console.warn('Sync paused (kept in local queue):', err);
+
+          if (err.isAuthError) {
+            setSyncStatus(false, '權限不足');
+            showNetworkErrorModal(err.message, () => this.flushQueue(true));
+          } else {
+            setSyncStatus(false, `離線待同步 (${this.queue.length} 筆)`);
+            if (isManual) {
+              showNetworkErrorModal(err.message || '目前無法連線至 GitHub，紀錄已安全保留於本機，稍後將自動重試。', () => this.flushQueue(true));
+            } else {
+              showSaveStatus(`WiFi 不穩，已保留 ${this.queue.length} 筆於本機待同步`);
+            }
+          }
         }
       }
     }
 
     const syncEngine = new AttendanceSyncEngine();
+
+    function manualSyncNow() {
+      syncEngine.flushQueue(true);
+    }
+
+    window.addEventListener('online', () => {
+      syncEngine.updateOfflineUI();
+      if (STATE.currentUser && syncEngine.queue.length > 0) {
+        showSaveStatus('偵測到網路恢復，正在自動補傳暫存資料...');
+        syncEngine.flushQueue(false);
+      }
+    });
+
+    window.addEventListener('offline', () => {
+      syncEngine.updateOfflineUI();
+      if (STATE.currentUser) {
+        showSaveStatus('已切換為離線模式，簽到將暫存於本機');
+      }
+    });
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && navigator.onLine && STATE.currentUser && syncEngine.queue.length > 0 && !syncEngine.isSyncing) {
+        syncEngine.flushQueue(false);
+      }
+    });
+
+    setInterval(() => {
+      if (navigator.onLine && STATE.currentUser && syncEngine.queue.length > 0 && !syncEngine.isSyncing) {
+        syncEngine.flushQueue(false);
+      }
+    }, 25000);
 
     function getTodayStr() {
       const now = new Date();
@@ -1340,6 +1959,50 @@
     // ==========================================
     // 登入載入當月資料 + 背景靜默預載歷史檔案
     // ==========================================
+    function computeNextSchoolDay(calendarList, todayStr) {
+      const currentHour = new Date().getHours();
+      const needAfter = currentHour >= 15;
+      for (const row of calendarList) {
+        const isAfter = needAfter ? (row.date > todayStr) : (row.date >= todayStr);
+        if (isAfter && row.cycleDay && !row.cycleDay.includes('假') && !row.cycleDay.includes('停課') && !row.cycleDay.includes('休')) {
+          return {
+            date: row.date,
+            cycleNum: row.cycleNum,
+            cycleDay: row.cycleDay,
+            suggestedTeam: getTeamByCycleDay(row.cycleDay)
+          };
+        }
+      }
+      return null;
+    }
+
+    function buildLocalTodayRoster(todayStr, todayCal, user, cyclePlans) {
+      if (!todayCal || (user.role !== 'Admin' && user.role !== 'Leader')) return [];
+      const expectedTeam = getTeamByCycleDay(todayCal.cycleDay);
+      const effectivePlan = getEffectiveCycleRosterPlan(cyclePlans, todayCal.cycleNum, todayCal.cycleDay, expectedTeam);
+      if (effectivePlan.length === 0) return [];
+      const slots = ['Slot 1', 'Slot 2', 'Slot 3', 'Slot 4'];
+      const nowStr = new Date().toISOString();
+      const newRows = [];
+      effectivePlan.forEach(p => {
+        slots.forEach(slot => {
+          newRows.push({
+            date: todayStr,
+            dutyTeam: p.dutyTeam,
+            slotName: slot,
+            memberEmail: p.memberEmail,
+            assignedFloor: p.defaultFloor,
+            isShiftCover: false,
+            originalMemberEmail: p.memberEmail,
+            updatedByEmail: user.email,
+            updatedByName: user.name,
+            lastUpdatedAt: nowStr
+          });
+        });
+      });
+      return newRows;
+    }
+
     async function loadInitialData(isAutoLogin) {
       const overlay = document.getElementById('loading-overlay');
       if (isAutoLogin && overlay) overlay.classList.remove('hidden');
@@ -1348,7 +2011,7 @@
       const currentMonth = getMonthKey(todayStr);
 
       try {
-        const [users, calendarList, timetable, cyclePlans, monthRoster, monthLogs, adhocTasks, specialDuties] = await Promise.all([
+        const [users, calendarList, timetable, cyclePlans, monthRoster, monthLogs, adhocTasks, specialDuties, absenceDoc] = await Promise.all([
           ghReadJSON('data/users.json', []),
           ghReadJSON('data/calendar.json', []),
           ghReadJSON('data/timetable.json', []),
@@ -1356,42 +2019,24 @@
           ghReadJSON(getRosterPath(currentMonth), []),
           ghReadJSON(getLogsPath(currentMonth), []),
           ghReadJSON('data/adhoc_tasks.json', []),
-          ghReadJSON('data/special_duties.json', [])
+          ghReadJSON('data/special_duties.json', []),
+          ghReadJSON('data/absence_reports.json', { config: { autoHideDays: 7 }, reports: [] })
         ]);
 
         const user = users.find(u => (u.email ?? '').trim().toLowerCase() === AUTH.email);
         if (!user) {
-          throw new Error('驗證拒絕：你的 Email 不在私人倉庫的白名單 (users.json) 內。');
+          const e = new Error('驗證拒絕：你的 Email 不在私人倉庫的白名單 (users.json) 內。');
+          e.isWhitelistError = true;
+          throw e;
         }
 
         const todayCal = calendarList.find(c => c.date === todayStr) || null;
-
         let finalMonthRoster = monthRoster;
         let todayRoster = monthRoster.filter(r => r.date === todayStr);
 
         if (todayRoster.length === 0 && todayCal && (user.role === 'Admin' || user.role === 'Leader')) {
-          const expectedTeam = getTeamByCycleDay(todayCal.cycleDay);
-          const effectivePlan = getEffectiveCycleRosterPlan(cyclePlans, todayCal.cycleNum, todayCal.cycleDay, expectedTeam);
-          if (effectivePlan.length > 0) {
-            const slots = ['Slot 1', 'Slot 2', 'Slot 3', 'Slot 4'];
-            const nowStr = new Date().toISOString();
-            const newRows = [];
-            effectivePlan.forEach(p => {
-              slots.forEach(slot => {
-                newRows.push({
-                  date: todayStr,
-                  dutyTeam: p.dutyTeam,
-                  slotName: slot,
-                  memberEmail: p.memberEmail,
-                  assignedFloor: p.defaultFloor,
-                  isShiftCover: false,
-                  originalMemberEmail: p.memberEmail,
-                  updatedByEmail: user.email,
-                  updatedByName: user.name,
-                  lastUpdatedAt: nowStr
-                });
-              });
-            });
+          const newRows = buildLocalTodayRoster(todayStr, todayCal, user, cyclePlans);
+          if (newRows.length > 0) {
             try {
               finalMonthRoster = await ghWriteJSON(getRosterPath(currentMonth), (list) => {
                 if (list.some(r => r.date === todayStr)) return list;
@@ -1401,22 +2046,6 @@
             } catch (writeErr) {
               console.warn('唯讀權限略過自動建立今日排更:', writeErr);
             }
-          }
-        }
-
-        const currentHour = new Date().getHours();
-        const needAfter = currentHour >= 15;
-        let nextSchoolDay = null;
-        for (const row of calendarList) {
-          const isAfter = needAfter ? (row.date > todayStr) : (row.date >= todayStr);
-          if (isAfter && row.cycleDay && !row.cycleDay.includes('假') && !row.cycleDay.includes('停課') && !row.cycleDay.includes('休')) {
-            nextSchoolDay = {
-              date: row.date,
-              cycleNum: row.cycleNum,
-              cycleDay: row.cycleDay,
-              suggestedTeam: getTeamByCycleDay(row.cycleDay)
-            };
-            break;
           }
         }
 
@@ -1434,8 +2063,16 @@
         STATE.allAdhocTasks = adhocTasks;
         STATE.adhocTasks = adhocTasks.filter(t => t.date === todayStr);
         STATE.specialDuties = specialDuties;
-        STATE.nextSchoolDay = nextSchoolDay;
+        if (Array.isArray(absenceDoc)) {
+          STATE.absenceReports = absenceDoc;
+          STATE.absenceAutoHideDays = 7;
+        } else {
+          STATE.absenceReports = Array.isArray(absenceDoc?.reports) ? absenceDoc.reports : [];
+          STATE.absenceAutoHideDays = Number(absenceDoc?.config?.autoHideDays) || 7;
+        }
+        STATE.nextSchoolDay = computeNextSchoolDay(calendarList, todayStr);
         STATE.historyLoaded = false;
+        STATE.isOfflineMode = false;
         invalidateAnalyticsCache();
 
         STATE.userMap = {};
@@ -1443,14 +2080,86 @@
           STATE.userMap[(u.email ?? '').toLowerCase()] = u.name || u.email;
         });
 
+        // 載入並套用本機尚未同步的離線佇列，確保重整後也不會丟失簽到
+        syncEngine.loadQueue();
+        syncEngine.applyPendingQueueToState();
+        saveCurrentSnapshotToCache();
+        updateAbsencePendingBadge();
+        if (!document.getElementById('sec-absence-reports')?.classList.contains('hidden')) {
+          renderAbsenceReportsTab();
+        }
+
         renderEntireApp();
+        syncEngine.updateOfflineUI();
         document.getElementById('login-screen').classList.add('hidden');
         document.getElementById('app-container').classList.remove('hidden');
         if (overlay) overlay.classList.add('hidden');
 
+        if (syncEngine.queue.length > 0) {
+          syncEngine.scheduleSync();
+        }
+
         // 登入後立即在背景靜默預載歷史月份檔案與舊版相容檔
         STATE.historyLoadPromise = preloadHistoricalData(currentMonth);
       } catch (err) {
+        // 若為網路問題或離線，嘗試從本機離線快取啟動系統
+        if (isNetworkOrTransientError(err)) {
+          const snap = await OfflineDB.loadSnapshot();
+          if (snap && Array.isArray(snap.users) && snap.users.length > 0) {
+            const user = snap.users.find(u => (u.email ?? '').trim().toLowerCase() === AUTH.email);
+            if (user) {
+              const calendarList = snap.calendarList || [];
+              const todayCal = calendarList.find(c => c.date === todayStr) || null;
+              let allRoster = snap.allDailyRoster || [];
+              let todayRoster = allRoster.filter(r => r.date === todayStr);
+              if (todayRoster.length === 0 && todayCal) {
+                const localRows = buildLocalTodayRoster(todayStr, todayCal, user, snap.cyclePlans || []);
+                if (localRows.length > 0) {
+                  allRoster = [...allRoster, ...localRows];
+                  todayRoster = localRows;
+                }
+              }
+
+              STATE.currentUser = user;
+              STATE.today = todayStr;
+              STATE.allCalendar = calendarList;
+              STATE.calendar = todayCal;
+              STATE.timetable = snap.timetable || [];
+              STATE.allUsers = snap.users;
+              STATE.cyclePlans = snap.cyclePlans || [];
+              STATE.allDailyRoster = allRoster;
+              STATE.currentDailyRoster = todayRoster;
+              STATE.allAttendanceLogs = snap.allAttendanceLogs || [];
+              STATE.currentAttendanceLogs = STATE.allAttendanceLogs.filter(l => l.date === todayStr);
+              STATE.allAdhocTasks = snap.allAdhocTasks || [];
+              STATE.adhocTasks = STATE.allAdhocTasks.filter(t => t.date === todayStr);
+              STATE.specialDuties = snap.specialDuties || [];
+              STATE.absenceReports = Array.isArray(snap.absenceReports) ? snap.absenceReports : [];
+              STATE.absenceAutoHideDays = Number(snap.absenceAutoHideDays) || 7;
+              STATE.nextSchoolDay = computeNextSchoolDay(calendarList, todayStr);
+              STATE.historyLoaded = true;
+              STATE.isOfflineMode = true;
+              invalidateAnalyticsCache();
+
+              STATE.userMap = {};
+              snap.users.forEach(u => {
+                STATE.userMap[(u.email ?? '').toLowerCase()] = u.name || u.email;
+              });
+
+              syncEngine.loadQueue();
+              syncEngine.applyPendingQueueToState();
+
+              renderEntireApp();
+              syncEngine.updateOfflineUI();
+              document.getElementById('login-screen').classList.add('hidden');
+              document.getElementById('app-container').classList.remove('hidden');
+              if (overlay) overlay.classList.add('hidden');
+              showSaveStatus('已使用本機離線快取開啟系統');
+              return;
+            }
+          }
+        }
+
         if (overlay) overlay.classList.add('hidden');
         if (isAutoLogin) {
           document.getElementById('login-screen').classList.remove('hidden');
@@ -1504,6 +2213,8 @@
 
         STATE.historyLoaded = true;
         invalidateAnalyticsCache();
+        syncEngine.applyPendingQueueToState();
+        saveCurrentSnapshotToCache();
 
         // 若舊檔內有今日的資料尚未遷移，靜默補刷畫面
         if (STATE.currentDailyRoster.length !== prevTodayRosterLen || STATE.currentAttendanceLogs.length !== prevTodayLogsLen) {
@@ -1580,6 +2291,7 @@
       if (isAdmin) {
         initAdminSettingsView();
       }
+      updateAbsencePendingBadge();
 
       setSyncStatus(false, '已同步');
     }
@@ -2483,6 +3195,8 @@
           if (log.status === 'Late') statusBadge = `<span class="bg-amber-100 text-amber-800 text-xs font-semibold px-2.5 py-1 rounded-full">Late (${log.rawCheckInTime || ''})</span>`;
           if (log.status === 'Absent') statusBadge = `<span class="bg-rose-100 text-rose-800 text-xs font-semibold px-2.5 py-1 rounded-full">Absent</span>`;
           if (log.isOverridden) statusBadge += ` <span class="text-[10px] bg-slate-200 text-slate-600 px-1 rounded" title="${log.overrideReason || ''}">已覆寫</span>`;
+          const sdPendingKey = `log::${ev.date}__${(entry.shiftName ?? '').trim().toLowerCase()}__${(entry.memberEmail ?? '').trim().toLowerCase()}__SpecialDuty__${ev.eventId || ''}`;
+          if (STATE.pendingKeys.has(sdPendingKey)) statusBadge += ` <span class="text-[10px] bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded font-semibold">待同步</span>`;
         }
 
         const userObj = STATE.allUsers.find(u => (u.email ?? '').toLowerCase() === (entry.memberEmail ?? '').toLowerCase());
@@ -3113,9 +3827,10 @@
     function populateTeamFilterDropdown() {
       const teamSelect = document.getElementById('plan-team-filter');
       const analyticsTeamSelect = document.getElementById('analytics-team-filter');
+      const arTeamSelect = document.getElementById('ar-team-filter');
       const teams = [...new Set(STATE.allUsers.filter(u => (u.role ?? '').toLowerCase() !== 'admin').map(u => u.team))].filter(Boolean).sort();
 
-      [teamSelect, analyticsTeamSelect].forEach(sel => {
+      [teamSelect, analyticsTeamSelect, arTeamSelect].forEach(sel => {
         if (!sel) return;
         sel.innerHTML = '<option value="ALL">顯示所有 Team</option>';
         teams.forEach(team => {
@@ -3218,8 +3933,380 @@
       renderAdhocTasks();
     }
 
+    // ==========================================
+    // 缺席 Report 管理模組 (無豁免、Leader限看本Team、已交N天自動消失、Admin可手動標記消失)
+    // ==========================================
+    function buildAbsenceReportKey(date, slotName, memberEmail, taskType, eventId) {
+      return `${date || ''}__${(slotName || '').trim().toLowerCase()}__${(memberEmail || '').trim().toLowerCase()}__${taskType || 'Regular'}__${eventId || ''}`;
+    }
+
+    function collectAbsenceItems() {
+      const reportMap = new Map();
+      (STATE.absenceReports || []).forEach(r => {
+        if (r && r.reportKey) reportMap.set(r.reportKey, r);
+      });
+
+      const itemsMap = new Map();
+
+      // 1. 收集所有明確標記為 Absent 的點名紀錄
+      (STATE.allAttendanceLogs || []).forEach(log => {
+        if (log.status !== 'Absent') return;
+        const email = (log.memberEmail ?? '').trim().toLowerCase();
+        if (!email) return;
+        const userObj = STATE.allUsers.find(u => (u.email ?? '').trim().toLowerCase() === email);
+        if (userObj && (userObj.role ?? '').trim().toLowerCase() === 'admin') return;
+
+        const team = userObj ? (userObj.team || 'Unassigned') : (log.dutyTeam || 'Unassigned');
+        const key = buildAbsenceReportKey(log.date, log.slotName, email, log.taskType || 'Regular', log.eventId || '');
+        const rep = reportMap.get(key) || null;
+
+        itemsMap.set(key, {
+          reportKey: key,
+          date: log.date,
+          slotName: log.slotName,
+          memberEmail: email,
+          memberName: userObj ? userObj.name : email,
+          dutyTeam: team,
+          taskType: log.taskType || 'Regular',
+          eventId: log.eventId || '',
+          report: rep
+        });
+      });
+
+      // 2. 收集已過日期但未簽到的 Special Duty（與統計口徑一致，未簽到計為缺席）
+      const sdLogSet = new Set();
+      (STATE.allAttendanceLogs || []).forEach(l => {
+        if (l.taskType === 'SpecialDuty') {
+          sdLogSet.add(`${l.eventId || ''}__${(l.slotName ?? '').trim().toLowerCase()}__${(l.memberEmail ?? '').trim().toLowerCase()}`);
+        }
+      });
+
+      (STATE.specialDuties || []).forEach(ev => {
+        if (!ev.date || ev.date >= STATE.today || !Array.isArray(ev.entries)) return;
+        ev.entries.forEach(entry => {
+          const email = (entry.memberEmail ?? '').trim().toLowerCase();
+          if (!email) return;
+          const sdLookup = `${ev.eventId || ''}__${(entry.shiftName ?? '').trim().toLowerCase()}__${email}`;
+          if (sdLogSet.has(sdLookup)) return;
+
+          const userObj = STATE.allUsers.find(u => (u.email ?? '').trim().toLowerCase() === email);
+          if (userObj && (userObj.role ?? '').trim().toLowerCase() === 'admin') return;
+          const team = userObj ? (userObj.team || 'Unassigned') : (entry.dutyTeam || 'Unassigned');
+          const key = buildAbsenceReportKey(ev.date, entry.shiftName, email, 'SpecialDuty', ev.eventId || '');
+          if (itemsMap.has(key)) return;
+
+          const rep = reportMap.get(key) || null;
+          itemsMap.set(key, {
+            reportKey: key,
+            date: ev.date,
+            slotName: `${ev.title ? ev.title + ' - ' : ''}${entry.shiftName}`,
+            rawSlotName: entry.shiftName,
+            memberEmail: email,
+            memberName: userObj ? userObj.name : (entry.memberName || email),
+            dutyTeam: team,
+            taskType: 'SpecialDuty',
+            eventId: ev.eventId || '',
+            report: rep
+          });
+        });
+      });
+
+      const autoHideDays = Number(STATE.absenceAutoHideDays) || 7;
+      const nowMs = Date.now();
+
+      return Array.from(itemsMap.values()).map(item => {
+        const rep = item.report;
+        const isSubmitted = rep && rep.status === 'submitted';
+        let isAutoExpired = false;
+        let daysLeft = autoHideDays;
+
+        if (isSubmitted && rep.submittedAt) {
+          const subMs = new Date(rep.submittedAt).getTime();
+          if (!isNaN(subMs)) {
+            const elapsedDays = (nowMs - subMs) / (1000 * 60 * 60 * 24);
+            daysLeft = Math.max(0, Math.ceil(autoHideDays - elapsedDays));
+            if (elapsedDays >= autoHideDays) isAutoExpired = true;
+          }
+        }
+
+        const isManualDismissed = Boolean(rep && rep.isDismissed);
+        const isHidden = isManualDismissed || isAutoExpired;
+
+        return {
+          ...item,
+          isSubmitted,
+          isManualDismissed,
+          isAutoExpired,
+          isHidden,
+          daysLeft
+        };
+      }).sort((a, b) => (b.date || '').localeCompare(a.date || '') || a.dutyTeam.localeCompare(b.dutyTeam) || a.memberName.localeCompare(b.memberName));
+    }
+
+    function updateAbsencePendingBadge() {
+      const badge = document.getElementById('absence-pending-badge');
+      if (!badge || !STATE.currentUser) return;
+      const role = STATE.currentUser.role;
+      if (role === 'Member') {
+        badge.classList.add('hidden');
+        return;
+      }
+      const items = collectAbsenceItems().filter(item => {
+        if (item.isHidden || item.isSubmitted) return false;
+        if (role === 'Leader') return item.dutyTeam === STATE.currentUser.team;
+        return true;
+      });
+      if (items.length > 0) {
+        badge.textContent = items.length;
+        badge.classList.remove('hidden');
+      } else {
+        badge.classList.add('hidden');
+      }
+    }
+
+    async function renderAbsenceReportsTab() {
+      const tbody = document.getElementById('ar-table-body');
+      if (!tbody || !STATE.currentUser) return;
+
+      if (!STATE.historyLoaded && STATE.historyLoadPromise) {
+        tbody.innerHTML = '<tr><td colspan="6" class="px-4 py-8 text-center text-slate-400"><i class="fa-solid fa-spinner fa-spin mr-2"></i>正在同步歷史月份缺席資料...</td></tr>';
+        await STATE.historyLoadPromise;
+      }
+
+      const isAdmin = STATE.currentUser.role === 'Admin';
+      const autoDays = Number(STATE.absenceAutoHideDays) || 7;
+      const autoSelect = document.getElementById('ar-autohide-days');
+      const autoReadonly = document.getElementById('ar-autohide-readonly');
+      if (autoSelect) autoSelect.value = String(autoDays);
+      if (autoReadonly) {
+        autoReadonly.textContent = `${autoDays} 天`;
+        if (isAdmin) autoReadonly.classList.add('hidden');
+        else autoReadonly.classList.remove('hidden');
+      }
+
+      const scopeHint = document.getElementById('ar-scope-hint');
+      if (scopeHint) {
+        scopeHint.textContent = isAdmin
+          ? '權限：Admin（可查看所有 Team 缺席名單與答覆，並可標記消失）'
+          : `權限：Leader（僅顯示 ${STATE.currentUser.team} 缺席名單與答覆）`;
+      }
+
+      const statusFilter = document.getElementById('ar-status-filter')?.value || 'ACTIVE';
+      const teamFilter = isAdmin ? (document.getElementById('ar-team-filter')?.value || 'ALL') : STATE.currentUser.team;
+
+      let rows = collectAbsenceItems();
+      if (!isAdmin) {
+        rows = rows.filter(r => r.dutyTeam === STATE.currentUser.team);
+      } else if (teamFilter !== 'ALL') {
+        rows = rows.filter(r => r.dutyTeam === teamFilter);
+      }
+
+      if (statusFilter === 'ACTIVE') {
+        rows = rows.filter(r => !r.isHidden);
+      } else if (statusFilter === 'PENDING') {
+        rows = rows.filter(r => !r.isHidden && !r.isSubmitted);
+      } else if (statusFilter === 'SUBMITTED') {
+        rows = rows.filter(r => !r.isHidden && r.isSubmitted);
+      } else if (statusFilter === 'DISMISSED') {
+        rows = rows.filter(r => r.isHidden);
+      }
+
+      updateAbsencePendingBadge();
+      tbody.innerHTML = '';
+
+      if (rows.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="6" class="px-4 py-8 text-center text-slate-400">目前沒有符合條件的缺席 Report 紀錄</td></tr>';
+        return;
+      }
+
+      rows.forEach(item => {
+        const rep = item.report;
+        const isPendingSync = STATE.pendingKeys.has(`ar::${item.reportKey}`);
+        const syncBadge = isPendingSync ? ` <span class="text-[10px] bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded font-semibold">待同步</span>` : '';
+
+        let statusBadge = `<span class="bg-rose-100 text-rose-800 text-xs font-semibold px-2.5 py-1 rounded-full">未提交</span>`;
+        if (item.isManualDismissed) {
+          statusBadge = `<span class="bg-slate-200 text-slate-700 text-xs font-semibold px-2.5 py-1 rounded-full">Admin 已標記消失</span>`;
+        } else if (item.isAutoExpired) {
+          statusBadge = `<span class="bg-slate-200 text-slate-700 text-xs font-semibold px-2.5 py-1 rounded-full">已滿 ${autoDays} 天自動消失</span>`;
+        } else if (item.isSubmitted) {
+          statusBadge = `<span class="bg-emerald-100 text-emerald-800 text-xs font-semibold px-2.5 py-1 rounded-full">已交（${item.daysLeft} 天後消失）</span>`;
+        }
+
+        const typeTag = item.taskType === 'SpecialDuty'
+          ? '<span class="ml-1 text-[10px] bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded">SD</span>'
+          : (item.taskType === 'Adhoc' ? '<span class="ml-1 text-[10px] bg-purple-100 text-purple-800 px-1.5 py-0.5 rounded">臨時</span>' : '');
+
+        const replyHtml = rep && rep.replyText
+          ? `<div class="text-xs text-slate-700 whitespace-pre-line max-w-md">${escapeHtmlStr(rep.replyText)}</div>
+             <div class="text-[10px] text-slate-400 mt-0.5">由 ${escapeHtmlStr(rep.submittedByName || '')} 於 ${rep.submittedAt ? rep.submittedAt.slice(0, 16).replace('T', ' ') : ''} 記錄</div>`
+          : '<span class="text-xs text-slate-400">尚未填寫答覆</span>';
+
+        const safeKey = encodeURIComponent(item.reportKey);
+        const safeSlot = encodeURIComponent(item.rawSlotName || item.slotName);
+        const safeEmail = encodeURIComponent(item.memberEmail);
+        const safeTeam = encodeURIComponent(item.dutyTeam);
+        const safeType = encodeURIComponent(item.taskType);
+        const safeEventId = encodeURIComponent(item.eventId || '');
+        const safeName = encodeURIComponent(item.memberName);
+
+        let actionBtns = `<button onclick="openAbsenceReportModal('${safeKey}','${item.date}','${safeSlot}','${safeEmail}','${safeName}','${safeTeam}','${safeType}','${safeEventId}')" class="bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs px-2.5 py-1 rounded font-semibold">${item.isSubmitted ? '修改答覆' : '填寫答覆'}</button>`;
+        if (isAdmin) {
+          if (!item.isManualDismissed) {
+            actionBtns += ` <button onclick="toggleAbsenceDismiss('${safeKey}','${item.date}','${safeSlot}','${safeEmail}','${safeTeam}','${safeType}','${safeEventId}', true)" class="bg-slate-700 hover:bg-slate-800 text-white text-xs px-2.5 py-1 rounded font-semibold">標記消失</button>`;
+          } else {
+            actionBtns += ` <button onclick="toggleAbsenceDismiss('${safeKey}','${item.date}','${safeSlot}','${safeEmail}','${safeTeam}','${safeType}','${safeEventId}', false)" class="bg-amber-50 hover:bg-amber-100 text-amber-700 text-xs px-2.5 py-1 rounded font-semibold">恢復顯示</button>`;
+          }
+        }
+
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td class="px-4 py-3 text-xs"><div class="font-mono font-semibold text-slate-700">${item.date}</div><div class="text-slate-500">${escapeHtmlStr(item.slotName)}${typeTag}</div></td>
+          <td class="px-4 py-3 font-medium text-slate-800">${escapeHtmlStr(item.memberName)}</td>
+          <td class="px-4 py-3 text-xs">${escapeHtmlStr(item.dutyTeam)}</td>
+          <td class="px-4 py-3">${statusBadge}${syncBadge}</td>
+          <td class="px-4 py-3">${replyHtml}</td>
+          <td class="px-4 py-3 text-right whitespace-nowrap space-x-1">${actionBtns}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function escapeHtmlStr(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function openAbsenceReportModal(encKey, date, encSlot, encEmail, encName, encTeam, encType, encEventId) {
+      const reportKey = decodeURIComponent(encKey);
+      const slotName = decodeURIComponent(encSlot);
+      const email = decodeURIComponent(encEmail);
+      const name = decodeURIComponent(encName);
+      const team = decodeURIComponent(encTeam);
+      const taskType = decodeURIComponent(encType);
+      const eventId = decodeURIComponent(encEventId);
+
+      const existing = (STATE.absenceReports || []).find(r => r.reportKey === reportKey);
+
+      document.getElementById('ar-modal-key').value = reportKey;
+      document.getElementById('ar-modal-date').value = date;
+      document.getElementById('ar-modal-slot').value = slotName;
+      document.getElementById('ar-modal-email').value = email;
+      document.getElementById('ar-modal-team').value = team;
+      document.getElementById('ar-modal-tasktype').value = taskType;
+      document.getElementById('ar-modal-eventid').value = eventId;
+      document.getElementById('ar-modal-member-label').textContent = `${name} (${team})`;
+      document.getElementById('ar-modal-duty-label').textContent = `${date} | ${slotName}`;
+      document.getElementById('ar-modal-reply').value = existing?.replyText || '';
+      document.getElementById('modal-absence-report').classList.remove('hidden');
+    }
+
+    function submitAbsenceReportReply() {
+      const reportKey = document.getElementById('ar-modal-key').value;
+      const date = document.getElementById('ar-modal-date').value;
+      const slotName = document.getElementById('ar-modal-slot').value;
+      const memberEmail = document.getElementById('ar-modal-email').value;
+      const dutyTeam = document.getElementById('ar-modal-team').value;
+      const taskType = document.getElementById('ar-modal-tasktype').value;
+      const eventId = document.getElementById('ar-modal-eventid').value;
+      const replyText = document.getElementById('ar-modal-reply').value.trim();
+
+      if (!replyText) {
+        showSaveStatus('請先輸入缺席答覆內容');
+        return;
+      }
+
+      const nowIso = new Date().toISOString();
+      const idx = STATE.absenceReports.findIndex(r => r.reportKey === reportKey);
+      const rec = {
+        ...(idx !== -1 ? STATE.absenceReports[idx] : {}),
+        reportKey,
+        date,
+        slotName,
+        memberEmail,
+        dutyTeam,
+        taskType,
+        eventId,
+        replyText,
+        status: 'submitted',
+        submittedAt: idx !== -1 && STATE.absenceReports[idx].submittedAt ? STATE.absenceReports[idx].submittedAt : nowIso,
+        submittedByEmail: STATE.currentUser.email,
+        submittedByName: STATE.currentUser.name,
+        isDismissed: false
+      };
+
+      if (idx !== -1) STATE.absenceReports[idx] = rec;
+      else STATE.absenceReports.push(rec);
+
+      closeModal('modal-absence-report');
+      syncEngine.enqueue('absenceReport', rec);
+      renderAbsenceReportsTab();
+      showSaveStatus(navigator.onLine ? '已儲存答覆，正在同步...' : '離線模式：答覆已暫存於本機');
+    }
+
+    function toggleAbsenceDismiss(encKey, date, encSlot, encEmail, encTeam, encType, encEventId, dismissFlag) {
+      if (STATE.currentUser?.role !== 'Admin') return;
+      const reportKey = decodeURIComponent(encKey);
+      const slotName = decodeURIComponent(encSlot);
+      const memberEmail = decodeURIComponent(encEmail);
+      const dutyTeam = decodeURIComponent(encTeam);
+      const taskType = decodeURIComponent(encType);
+      const eventId = decodeURIComponent(encEventId);
+
+      const nowIso = new Date().toISOString();
+      const idx = STATE.absenceReports.findIndex(r => r.reportKey === reportKey);
+      if (idx !== -1) {
+        STATE.absenceReports[idx].isDismissed = Boolean(dismissFlag);
+        STATE.absenceReports[idx].dismissedAt = dismissFlag ? nowIso : '';
+        STATE.absenceReports[idx].dismissedByName = dismissFlag ? STATE.currentUser.name : '';
+      } else {
+        STATE.absenceReports.push({
+          reportKey,
+          date,
+          slotName,
+          memberEmail,
+          dutyTeam,
+          taskType,
+          eventId,
+          replyText: '',
+          status: 'submitted',
+          submittedAt: nowIso,
+          isDismissed: Boolean(dismissFlag),
+          dismissedAt: dismissFlag ? nowIso : '',
+          dismissedByName: dismissFlag ? STATE.currentUser.name : ''
+        });
+      }
+
+      syncEngine.enqueue('absenceDismiss', {
+        reportKey,
+        date,
+        slotName,
+        memberEmail,
+        dutyTeam,
+        taskType,
+        eventId,
+        isDismissed: Boolean(dismissFlag),
+        dismissedAt: dismissFlag ? nowIso : '',
+        dismissedByName: dismissFlag ? STATE.currentUser.name : ''
+      });
+      renderAbsenceReportsTab();
+      showSaveStatus(dismissFlag ? '已標記消失' : '已恢復顯示');
+    }
+
+    function updateAbsenceAutoHideDays() {
+      if (STATE.currentUser?.role !== 'Admin') return;
+      const days = Number(document.getElementById('ar-autohide-days').value) || 7;
+      STATE.absenceAutoHideDays = days;
+      syncEngine.enqueue('absenceConfig', { autoHideDays: days });
+      renderAbsenceReportsTab();
+      showSaveStatus(`已設定已交後 ${days} 天自動消失`);
+    }
+
     function switchTab(tabKey) {
-      ['checkin', 'special-duty', 'cycle-plan', 'analytics', 'admin-settings'].forEach(key => {
+      ['checkin', 'special-duty', 'cycle-plan', 'absence-reports', 'analytics', 'admin-settings'].forEach(key => {
         const sec = document.getElementById(`sec-${key}`);
         const tab = document.getElementById(`tab-${key}`);
         if (sec && tab) {
@@ -3233,6 +4320,7 @@
         }
       });
       if (tabKey === 'cycle-plan') loadCyclePlan();
+      if (tabKey === 'absence-reports') renderAbsenceReportsTab();
       if (tabKey === 'analytics') loadAnalytics();
       if (tabKey === 'admin-settings') initAdminSettingsView();
     }
@@ -3267,6 +4355,8 @@
           if (log.status === 'Late') statusBadge = `<span class="bg-amber-100 text-amber-800 text-xs font-semibold px-2.5 py-1 rounded-full">Late (${log.rawCheckInTime || ''})</span>`;
           if (log.status === 'Absent') statusBadge = `<span class="bg-rose-100 text-rose-800 text-xs font-semibold px-2.5 py-1 rounded-full">Absent</span>`;
           if (log.isOverridden) statusBadge += ` <span class="text-[10px] bg-slate-200 text-slate-600 px-1 rounded" title="${log.overrideReason || ''}">已覆寫</span>`;
+          const regPendingKey = `log::${STATE.today}__${currentSlot.trim().toLowerCase()}__${(row.memberEmail ?? '').trim().toLowerCase()}__Regular__`;
+          if (STATE.pendingKeys.has(regPendingKey)) statusBadge += ` <span class="text-[10px] bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded font-semibold">待同步</span>`;
         }
 
         const originalName = getUserName(row.originalMemberEmail);
@@ -3444,9 +4534,11 @@
           );
 
           if (log) {
+            const adhocPendingKey = `log::${STATE.today}__${(task.slotName ?? '').trim().toLowerCase()}__${email.trim().toLowerCase()}__Adhoc__`;
+            const pendingTag = STATE.pendingKeys.has(adhocPendingKey) ? ` <span class="text-[10px] bg-amber-200 text-amber-900 px-1 rounded">待同步</span>` : '';
             return `<div class="flex justify-between items-center text-[11px] bg-amber-100/80 p-1.5 rounded">
                       <span class="font-bold text-slate-800">${userName}</span>
-                      <span class="text-emerald-700 font-bold"><i class="fa-solid fa-circle-check"></i> ${log.status} (${log.rawCheckInTime})</span>
+                      <span class="text-emerald-700 font-bold"><i class="fa-solid fa-circle-check"></i> ${log.status} (${log.rawCheckInTime})${pendingTag}</span>
                     </div>`;
           } else {
             return `<div class="flex justify-between items-center text-[11px] bg-white p-1.5 rounded border border-amber-200">
@@ -3645,40 +4737,32 @@
         return;
       }
 
-      setButtonLoading('btn-submit-cover', true, '換更中...');
-      setSyncStatus(true, '寫入換更中...');
+      const nowStr = new Date().toISOString();
+      STATE.allDailyRoster.forEach(r => {
+        if (r.date === STATE.today && (r.slotName ?? '').toLowerCase() === slotName.toLowerCase() && (r.memberEmail ?? '').toLowerCase() === origEmail.toLowerCase()) {
+          r.memberEmail = newEmail;
+          r.assignedFloor = String(floor);
+          r.isShiftCover = true;
+          r.originalMemberEmail = origEmail;
+          r.updatedByEmail = STATE.currentUser.email;
+          r.updatedByName = STATE.currentUser.name;
+          r.lastUpdatedAt = nowStr;
+        }
+      });
+      STATE.currentDailyRoster = STATE.allDailyRoster.filter(r => r.date === STATE.today);
+      invalidateAnalyticsCache();
 
-      try {
-        const currentMonth = getMonthKey(STATE.today);
-        const updatedMonthRoster = await ghWriteJSON(getRosterPath(currentMonth), (list) => {
-          const nowStr = new Date().toISOString();
-          list.forEach(r => {
-            if (r.date === STATE.today && (r.slotName ?? '').toLowerCase() === slotName.toLowerCase() && (r.memberEmail ?? '').toLowerCase() === origEmail.toLowerCase()) {
-              r.memberEmail = newEmail;
-              r.assignedFloor = String(floor);
-              r.isShiftCover = true;
-              r.originalMemberEmail = origEmail;
-              r.updatedByEmail = STATE.currentUser.email;
-              r.updatedByName = STATE.currentUser.name;
-              r.lastUpdatedAt = nowStr;
-            }
-          });
-          return list;
-        }, `Shift cover: ${origEmail} -> ${newEmail} (${slotName})`);
+      closeModal('modal-cover');
+      renderCheckinTable();
 
-        STATE.allDailyRoster = mergeByUniqueKey(updatedMonthRoster, STATE.allDailyRoster, getRosterKey);
-        STATE.currentDailyRoster = STATE.allDailyRoster.filter(r => r.date === STATE.today);
-        invalidateAnalyticsCache();
-        setButtonLoading('btn-submit-cover', false);
-        closeModal('modal-cover');
-        renderCheckinTable();
-        setSyncStatus(false, '已同步');
-        showSaveStatus('代更設定已完成');
-      } catch (err) {
-        setButtonLoading('btn-submit-cover', false);
-        setSyncStatus(false, '換更失敗');
-        showNetworkErrorModal(err.message, submitShiftCover);
-      }
+      syncEngine.enqueue('shiftCover', {
+        date: STATE.today,
+        slotName,
+        origEmail,
+        newEmail,
+        floor: String(floor)
+      });
+      showSaveStatus(navigator.onLine ? '代更設定已套用，正在同步...' : '離線模式：代更設定已暫存於本機');
     }
 
     function openOverrideModal(name, email, team, floor) {
@@ -3742,51 +4826,54 @@
       const reason = document.getElementById('override-reason-input').value;
       const customTime = document.getElementById('override-time-input').value;
 
+      const matchFn = l =>
+        l.date === targetDate &&
+        (l.slotName ?? '').toLowerCase() === slotName.toLowerCase() &&
+        (l.memberEmail ?? '').toLowerCase() === email.toLowerCase() &&
+        l.taskType === taskType &&
+        (l.eventId || '') === eventId;
+
+      const idx = STATE.allAttendanceLogs.findIndex(matchFn);
+      const record = {
+        logId: idx !== -1 ? STATE.allAttendanceLogs[idx].logId : 'TEMP-' + Date.now(),
+        date: targetDate,
+        slotName,
+        memberEmail: email,
+        dutyTeam: team,
+        assignedFloor: String(floor),
+        taskType,
+        eventId,
+        rawCheckInTime: customTime,
+        status,
+        isOverridden: true,
+        operatorEmail: STATE.currentUser.email,
+        operatorName: STATE.currentUser.name,
+        overrideReason: reason || 'Manual Override'
+      };
+      if (idx !== -1) STATE.allAttendanceLogs[idx] = record;
+      else STATE.allAttendanceLogs.push(record);
+      STATE.currentAttendanceLogs = STATE.allAttendanceLogs.filter(l => l.date === STATE.today);
+      invalidateAnalyticsCache();
+
       closeModal('modal-override');
-      setSyncStatus(true, '寫入覆寫紀錄中...');
+      renderCheckinTable();
+      renderSpecialDutyTable();
 
-      try {
-        const targetMonth = getMonthKey(targetDate);
-        const updatedMonthLogs = await ghWriteJSON(getLogsPath(targetMonth), (list) => {
-          const idx = list.findIndex(l =>
-            l.date === targetDate &&
-            (l.slotName ?? '').toLowerCase() === slotName.toLowerCase() &&
-            (l.memberEmail ?? '').toLowerCase() === email.toLowerCase() &&
-            l.taskType === taskType &&
-            (l.eventId || '') === eventId
-          );
-          const record = {
-            logId: idx !== -1 ? list[idx].logId : 'LOG-' + Math.random().toString(36).substring(2, 10).toUpperCase(),
-            date: targetDate,
-            slotName,
-            memberEmail: email,
-            dutyTeam: team,
-            assignedFloor: String(floor),
-            taskType,
-            eventId,
-            rawCheckInTime: customTime,
-            status,
-            isOverridden: true,
-            operatorEmail: STATE.currentUser.email,
-            operatorName: STATE.currentUser.name,
-            overrideReason: reason || 'Manual Override'
-          };
-          if (idx !== -1) list[idx] = record;
-          else list.push(record);
-          return list;
-        }, `Override attendance (${targetMonth}): ${email} -> ${status}`);
-
-        STATE.allAttendanceLogs = mergeByUniqueKey(updatedMonthLogs, STATE.allAttendanceLogs, getLogKey);
-        STATE.currentAttendanceLogs = STATE.allAttendanceLogs.filter(l => l.date === STATE.today);
-        invalidateAnalyticsCache();
-        renderCheckinTable();
-        renderSpecialDutyTable();
-        setSyncStatus(false, '已同步');
-        showSaveStatus('已套用覆寫變更');
-      } catch (err) {
-        setSyncStatus(false, '覆寫失敗');
-        showNetworkErrorModal(err.message, submitOverride);
-      }
+      syncEngine.enqueue('overrideAttendance', {
+        date: targetDate,
+        slotName,
+        memberEmail: email,
+        dutyTeam: team,
+        assignedFloor: String(floor),
+        taskType,
+        eventId,
+        rawCheckInTime: customTime,
+        status,
+        overrideReason: reason || 'Manual Override',
+        operatorEmail: STATE.currentUser.email,
+        operatorName: STATE.currentUser.name
+      });
+      showSaveStatus(navigator.onLine ? '已套用覆寫變更，正在同步...' : '離線模式：覆寫變更已暫存於本機');
     }
 
     function openAdhocModal() {
@@ -3894,7 +4981,6 @@
     }
 
     function dismissNetworkErrorModal() {
-      syncEngine.failedBatch = [];
       document.getElementById('modal-network-error').classList.add('hidden');
     }
 
@@ -3914,6 +5000,12 @@
       el.textContent = text;
       el.classList.remove('hidden');
       setTimeout(() => el.classList.add('hidden'), 2500);
+    }
+
+    if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      });
     }
   </script>
 </body>
