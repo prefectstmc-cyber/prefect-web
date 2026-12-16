@@ -1510,7 +1510,7 @@
         }
       }
 
-      enqueue(actionType, payload) {
+      enqueue(actionType, payload, deferSync = false) {
         const dedupeKey = this.getActionDedupeKey(actionType, payload);
         const newItem = {
           id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
@@ -1536,7 +1536,7 @@
         }
 
         setSyncStatus(true, `待同步 (${this.queue.length} 筆)...`);
-        this.scheduleSync();
+        if (!deferSync) this.scheduleSync();
       }
 
       scheduleSync() {
@@ -4056,7 +4056,7 @@
               operatorEmail: STATE.currentUser.email,
               operatorName: '系統自動結算',
               isAutoAbsent: true
-            });
+            }, true);
           }
         }
       });
@@ -4064,6 +4064,9 @@
       if (addedCount > 0) {
         invalidateAnalyticsCache();
         saveCurrentSnapshotToCache();
+        if (canWrite && syncEngine.queue.length > 0) {
+          syncEngine.scheduleSync();
+        }
         updateAbsencePendingBadge();
         renderCheckinTable();
         if (!document.getElementById('sec-absence-reports')?.classList.contains('hidden')) {
