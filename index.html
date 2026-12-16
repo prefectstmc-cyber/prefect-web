@@ -1772,8 +1772,11 @@
                     overrideReason: p.overrideReason || ''
                   };
 
-                  if (idx !== -1) logsList[idx] = record;
-                  else logsList.push(record);
+                  if (idx !== -1) {
+                    if (!p.isAutoAbsent) logsList[idx] = record;
+                  } else {
+                    logsList.push(record);
+                  }
                 });
                 return logsList;
               }, `Batch sync attendance (${mKey}: ${items.length} records)`);
@@ -1922,6 +1925,9 @@
     });
 
     setInterval(() => {
+      if (STATE.currentUser) {
+        autoMarkExpiredRegularAbsences();
+      }
       if (navigator.onLine && STATE.currentUser && syncEngine.queue.length > 0 && !syncEngine.isSyncing) {
         syncEngine.flushQueue(false);
       }
@@ -2083,6 +2089,7 @@
         // 載入並套用本機尚未同步的離線佇列，確保重整後也不會丟失簽到
         syncEngine.loadQueue();
         syncEngine.applyPendingQueueToState();
+        autoMarkExpiredRegularAbsences();
         saveCurrentSnapshotToCache();
         updateAbsencePendingBadge();
         if (!document.getElementById('sec-absence-reports')?.classList.contains('hidden')) {
@@ -2148,6 +2155,7 @@
 
               syncEngine.loadQueue();
               syncEngine.applyPendingQueueToState();
+              autoMarkExpiredRegularAbsences();
 
               renderEntireApp();
               syncEngine.updateOfflineUI();
@@ -2214,7 +2222,12 @@
         STATE.historyLoaded = true;
         invalidateAnalyticsCache();
         syncEngine.applyPendingQueueToState();
+        autoMarkExpiredRegularAbsences();
         saveCurrentSnapshotToCache();
+        updateAbsencePendingBadge();
+        if (!document.getElementById('sec-absence-reports')?.classList.contains('hidden')) {
+          renderAbsenceReportsTab();
+        }
 
         // 若舊檔內有今日的資料尚未遷移，靜默補刷畫面
         if (STATE.currentDailyRoster.length !== prevTodayRosterLen || STATE.currentAttendanceLogs.length !== prevTodayLogsLen) {
@@ -3936,6 +3949,129 @@
     // ==========================================
     // 缺席 Report 管理模組 (無豁免、Leader限看本Team、已交N天自動消失、Admin可手動標記消失)
     // ==========================================
+    function timeStrToMinutes(hhmm) {
+      if (!hhmm || typeof hhmm !== 'string') return null;
+      const parts = hhmm.trim().split(':').map(Number);
+      if (parts.length < 2 || isNaN(parts[0]) || isNaN(parts[1])) return null;
+      return parts[0] * 60 + parts[1];
+    }
+
+    function getRegularSlotCutoffTime(dateStr, slotName) {
+      const slotOrder = ['Slot 1', 'Slot 2', 'Slot 3', 'Slot 4'];
+      const idx = slotOrder.findIndex(s => s.toLowerCase() === String(slotName || '').trim().toLowerCase());
+      const cutoffLimitMins = 16 * 60; // 16:00 (4:00 PM)
+
+      if (idx === -1 || idx === slotOrder.length - 1) {
+        return '16:00';
+      }
+
+      const cal = STATE.allCalendar.find(c => c.date === dateStr);
+      const scheduleType = cal?.scheduleType || STATE.calendar?.scheduleType || 'Summer';
+      const nextSlotName = slotOrder[idx + 1];
+      const nextSlot = STATE.timetable.find(t =>
+        (t.scheduleType ?? '').trim().toLowerCase() === scheduleType.trim().toLowerCase() &&
+        (t.slotName ?? '').trim().toLowerCase() === nextSlotName.toLowerCase()
+      );
+
+      const nextMins = timeStrToMinutes(nextSlot?.startTime);
+      if (nextMins !== null && nextMins < cutoffLimitMins) {
+        return nextSlot.startTime.trim();
+      }
+      return '16:00';
+    }
+
+    function isRegularSlotExpired(dateStr, slotName) {
+      if (!dateStr || !STATE.today) return false;
+      if (dateStr < STATE.today) return true;
+      if (dateStr > STATE.today) return false;
+
+      const cutoffStr = getRegularSlotCutoffTime(dateStr, slotName);
+      const cutoffMins = timeStrToMinutes(cutoffStr);
+      if (cutoffMins === null) return false;
+
+      const now = new Date();
+      const nowMins = now.getHours() * 60 + now.getMinutes();
+      return nowMins >= cutoffMins;
+    }
+
+    function autoMarkExpiredRegularAbsences() {
+      if (!STATE.currentUser || !STATE.allDailyRoster || STATE.allDailyRoster.length === 0) return;
+      const canWrite = STATE.currentUser.role === 'Admin' || STATE.currentUser.role === 'Leader';
+
+      const existingLogKeys = new Set();
+      (STATE.allAttendanceLogs || []).forEach(l => {
+        if ((l.taskType || 'Regular') === 'Regular') {
+          existingLogKeys.add(`${l.date || ''}__${(l.slotName || '').trim().toLowerCase()}__${(l.memberEmail || '').trim().toLowerCase()}`);
+        }
+      });
+
+      let addedCount = 0;
+      STATE.allDailyRoster.forEach(r => {
+        if (!r.date || !r.slotName || !r.memberEmail) return;
+        if (r.date > STATE.today) return;
+        if (!isRegularSlotExpired(r.date, r.slotName)) return;
+
+        const key = `${r.date}__${r.slotName.trim().toLowerCase()}__${r.memberEmail.trim().toLowerCase()}`;
+        if (existingLogKeys.has(key)) return;
+
+        existingLogKeys.add(key);
+        const cutoffTime = getRegularSlotCutoffTime(r.date, r.slotName);
+        const autoRecord = {
+          logId: 'AUTOABS-' + r.date + '-' + Math.random().toString(36).slice(2, 7).toUpperCase(),
+          date: r.date,
+          slotName: r.slotName,
+          memberEmail: r.memberEmail,
+          dutyTeam: r.dutyTeam || 'Unassigned',
+          assignedFloor: String(r.assignedFloor || ''),
+          taskType: 'Regular',
+          eventId: '',
+          rawCheckInTime: cutoffTime,
+          status: 'Absent',
+          isOverridden: false,
+          operatorEmail: STATE.currentUser.email,
+          operatorName: '系統自動結算',
+          overrideReason: `逾時未簽到（過了 ${cutoffTime} 自動標記缺席）`
+        };
+
+        STATE.allAttendanceLogs.push(autoRecord);
+        if (r.date === STATE.today) {
+          STATE.currentAttendanceLogs.push(autoRecord);
+        }
+        addedCount++;
+
+        if (canWrite) {
+          const pendingKey = `log::${r.date}__${r.slotName.trim().toLowerCase()}__${r.memberEmail.trim().toLowerCase()}__Regular__`;
+          if (!STATE.pendingKeys.has(pendingKey)) {
+            syncEngine.enqueue('processCheckIn', {
+              date: r.date,
+              slotName: r.slotName,
+              memberEmail: r.memberEmail,
+              dutyTeam: r.dutyTeam || 'Unassigned',
+              assignedFloor: String(r.assignedFloor || ''),
+              taskType: 'Regular',
+              eventId: '',
+              rawCheckInTime: cutoffTime,
+              status: 'Absent',
+              overrideReason: autoRecord.overrideReason,
+              operatorEmail: STATE.currentUser.email,
+              operatorName: '系統自動結算',
+              isAutoAbsent: true
+            });
+          }
+        }
+      });
+
+      if (addedCount > 0) {
+        invalidateAnalyticsCache();
+        saveCurrentSnapshotToCache();
+        updateAbsencePendingBadge();
+        renderCheckinTable();
+        if (!document.getElementById('sec-absence-reports')?.classList.contains('hidden')) {
+          renderAbsenceReportsTab();
+        }
+      }
+    }
+
     function buildAbsenceReportKey(date, slotName, memberEmail, taskType, eventId) {
       return `${date || ''}__${(slotName || '').trim().toLowerCase()}__${(memberEmail || '').trim().toLowerCase()}__${taskType || 'Regular'}__${eventId || ''}`;
     }
