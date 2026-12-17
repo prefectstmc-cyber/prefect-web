@@ -148,6 +148,11 @@
         <span>缺席 Report</span>
         <span id="absence-pending-badge" class="hidden bg-rose-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full">0</span>
       </button>
+      <button id="tab-equipment" onclick="switchTab('equipment')" class="tab-leader-only py-3 px-4 border-b-2 border-transparent font-medium text-slate-500 hover:text-slate-700 flex items-center space-x-2 text-sm">
+        <i class="fa-solid fa-toolbox"></i>
+        <span>裝備檢查</span>
+        <span id="equipment-missing-badge" class="hidden bg-amber-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full">0</span>
+      </button>
       <button id="tab-analytics" onclick="switchTab('analytics')" class="tab-leader-only py-3 px-4 border-b-2 border-transparent font-medium text-slate-500 hover:text-slate-700 flex items-center space-x-2 text-sm">
         <i class="fa-solid fa-chart-line"></i>
         <span>考勤數據統計</span>
@@ -186,6 +191,7 @@
                 <th class="px-4 py-3 font-semibold">隊伍 (Team)</th>
                 <th class="px-4 py-3 font-semibold">崗位/樓層</th>
                 <th class="px-4 py-3 font-semibold">類型</th>
+                <th class="px-4 py-3 font-semibold">裝備 (帶齊)</th>
                 <th class="px-4 py-3 font-semibold">簽到狀態</th>
                 <th class="px-4 py-3 font-semibold text-right">操作</th>
               </tr>
@@ -355,6 +361,80 @@
               </tr>
             </thead>
             <tbody id="ar-table-body" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 3.8: 裝備檢查紀錄 -->
+    <div id="sec-equipment" class="hidden space-y-6">
+      <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 flex flex-wrap justify-between items-center gap-4">
+        <div class="flex flex-wrap items-center gap-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-500 mb-1">顯示範圍</label>
+            <select id="eq-status-filter" onchange="renderEquipmentTab()" class="bg-slate-50 border border-slate-300 text-slate-900 text-sm rounded-lg p-2 focus:ring-indigo-500">
+              <option value="MISSING">僅顯示未帶齊</option>
+              <option value="ALL">顯示全部已點名紀錄</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-500 mb-1">篩選漏帶項目</label>
+            <select id="eq-item-filter" onchange="renderEquipmentTab()" class="bg-slate-50 border border-slate-300 text-slate-900 text-sm rounded-lg p-2 focus:ring-indigo-500">
+              <option value="ALL">全部項目</option>
+              <option value="badge">Prefect章</option>
+              <option value="warningSlip">警告紙</option>
+              <option value="ipad">iPad</option>
+              <option value="pen">筆</option>
+            </select>
+          </div>
+          <div class="tab-admin-only hidden">
+            <label class="block text-xs font-bold text-slate-500 mb-1">篩選隊伍 (Team)</label>
+            <select id="eq-team-filter" onchange="renderEquipmentTab()" class="bg-slate-50 border border-slate-300 text-slate-900 text-sm rounded-lg p-2 focus:ring-indigo-500">
+              <option value="ALL">顯示所有 Team</option>
+            </select>
+          </div>
+          <div class="text-xs text-slate-500 mt-5" id="eq-scope-hint">--</div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
+        <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+          <div class="text-slate-500 font-semibold">已檢查次數 (Regular)</div>
+          <div class="text-2xl font-bold text-slate-800 mt-1" id="eq-kpi-checked">0</div>
+        </div>
+        <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+          <div class="text-slate-500 font-semibold">帶齊率</div>
+          <div class="text-2xl font-bold text-emerald-600 mt-1" id="eq-kpi-rate">--</div>
+        </div>
+        <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+          <div class="text-slate-500 font-semibold">未帶齊次數</div>
+          <div class="text-2xl font-bold text-rose-600 mt-1" id="eq-kpi-missing">0</div>
+        </div>
+        <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+          <div class="text-slate-500 font-semibold mb-1.5">各項漏帶統計</div>
+          <div class="grid grid-cols-2 gap-1 text-[11px] font-semibold" id="eq-kpi-breakdown">
+            <span class="text-slate-600">章: 0</span>
+            <span class="text-slate-600">警告紙: 0</span>
+            <span class="text-slate-600">iPad: 0</span>
+            <span class="text-slate-600">筆: 0</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-sm">
+            <thead class="bg-slate-50 text-slate-500 border-b border-slate-200 text-xs">
+              <tr>
+                <th class="px-4 py-3 font-semibold">日期 / 時段</th>
+                <th class="px-4 py-3 font-semibold">成員姓名</th>
+                <th class="px-4 py-3 font-semibold">Team</th>
+                <th class="px-4 py-3 font-semibold">點名狀態</th>
+                <th class="px-4 py-3 font-semibold">裝備核對 (點擊可修改)</th>
+                <th class="px-4 py-3 font-semibold text-right">結果</th>
+              </tr>
+            </thead>
+            <tbody id="eq-table-body" class="divide-y divide-slate-100"></tbody>
           </table>
         </div>
       </div>
@@ -661,6 +741,30 @@
         <label class="flex items-center space-x-2 cursor-pointer">
           <input type="checkbox" value="coverRequestedCount" class="csv-export-col rounded text-indigo-600 focus:ring-indigo-500">
           <span>請人代更次數</span>
+        </label>
+        <label class="flex items-center space-x-2 cursor-pointer">
+          <input type="checkbox" value="eqIncomplete" checked class="csv-export-col rounded text-indigo-600 focus:ring-indigo-500">
+          <span>漏帶裝備次數</span>
+        </label>
+        <label class="flex items-center space-x-2 cursor-pointer">
+          <input type="checkbox" value="eqRate" checked class="csv-export-col rounded text-indigo-600 focus:ring-indigo-500">
+          <span>裝備帶齊率 (%)</span>
+        </label>
+        <label class="flex items-center space-x-2 cursor-pointer">
+          <input type="checkbox" value="missBadge" class="csv-export-col rounded text-indigo-600 focus:ring-indigo-500">
+          <span>漏帶 Prefect章</span>
+        </label>
+        <label class="flex items-center space-x-2 cursor-pointer">
+          <input type="checkbox" value="missWarningSlip" class="csv-export-col rounded text-indigo-600 focus:ring-indigo-500">
+          <span>漏帶警告紙</span>
+        </label>
+        <label class="flex items-center space-x-2 cursor-pointer">
+          <input type="checkbox" value="missIpad" class="csv-export-col rounded text-indigo-600 focus:ring-indigo-500">
+          <span>漏帶 iPad</span>
+        </label>
+        <label class="flex items-center space-x-2 cursor-pointer">
+          <input type="checkbox" value="missPen" class="csv-export-col rounded text-indigo-600 focus:ring-indigo-500">
+          <span>漏帶筆</span>
         </label>
       </div>
 
@@ -1001,7 +1105,8 @@
       isOfflineMode: false,
       pendingKeys: new Set(),
       absenceReports: [],
-      absenceAutoHideDays: 7
+      absenceAutoHideDays: 7,
+      draftEquipment: {}
     };
 
     const FLOOR_OPTIONS = ['巡邏', 'G', '2', '3', '4', '5'];
@@ -1575,6 +1680,14 @@
                 r.originalMemberEmail = p.origEmail;
               }
             });
+            // 移除原成員在該時段的舊 Absent 紀錄
+            STATE.allAttendanceLogs = STATE.allAttendanceLogs.filter(l => !(
+              l.date === targetDate &&
+              (l.taskType || 'Regular') === 'Regular' &&
+              (l.slotName ?? '').toLowerCase() === (p.slotName ?? '').toLowerCase() &&
+              (l.memberEmail ?? '').toLowerCase() === (p.origEmail ?? '').toLowerCase() &&
+              l.status === 'Absent'
+            ));
           } else if (item.actionType === 'processCheckIn' || item.actionType === 'overrideAttendance') {
             const targetDate = p.date || STATE.today;
             const targetType = p.taskType || 'Regular';
@@ -1600,7 +1713,8 @@
               isOverridden: isOverride,
               operatorEmail: p.operatorEmail || STATE.currentUser?.email || AUTH.email,
               operatorName: p.operatorName || STATE.currentUser?.name || AUTH.email,
-              overrideReason: p.overrideReason || ''
+              overrideReason: p.overrideReason || '',
+              equipment: p.equipment ? normalizeEquipment(p.equipment) : (idx !== -1 && STATE.allAttendanceLogs[idx].equipment ? normalizeEquipment(STATE.allAttendanceLogs[idx].equipment) : (targetType === 'Regular' ? defaultEquipment() : undefined))
             };
             if (idx !== -1) STATE.allAttendanceLogs[idx] = record;
             else STATE.allAttendanceLogs.push(record);
@@ -1727,6 +1841,30 @@
 
               STATE.allDailyRoster = mergeByUniqueKey(updatedMonthRoster, STATE.allDailyRoster, getRosterKey);
               STATE.currentDailyRoster = STATE.allDailyRoster.filter(r => r.date === STATE.today);
+
+              // 若本次同步包含換更，同步清除原成員在該月簽到檔中同日同時段的舊 Absent 紀錄
+              const coversInMonth = items.filter(i => i.actionType === 'shiftCover');
+              if (coversInMonth.length > 0) {
+                const cleanedLogs = await ghWriteJSON(getLogsPath(mKey), (logsList) => {
+                  return logsList.filter(l => !coversInMonth.some(c =>
+                    l.date === (c.payload.date || STATE.today) &&
+                    (l.taskType || 'Regular') === 'Regular' &&
+                    (l.slotName ?? '').toLowerCase() === (c.payload.slotName ?? '').toLowerCase() &&
+                    (l.memberEmail ?? '').toLowerCase() === (c.payload.origEmail ?? '').toLowerCase() &&
+                    l.status === 'Absent'
+                  ));
+                }, `Remove absent logs for covered shifts (${mKey})`);
+                STATE.allAttendanceLogs = STATE.allAttendanceLogs.filter(l => !coversInMonth.some(c =>
+                  l.date === (c.payload.date || STATE.today) &&
+                  (l.taskType || 'Regular') === 'Regular' &&
+                  (l.slotName ?? '').toLowerCase() === (c.payload.slotName ?? '').toLowerCase() &&
+                  (l.memberEmail ?? '').toLowerCase() === (c.payload.origEmail ?? '').toLowerCase() &&
+                  l.status === 'Absent'
+                ));
+                STATE.allAttendanceLogs = mergeByUniqueKey(cleanedLogs, STATE.allAttendanceLogs, getLogKey);
+                STATE.currentAttendanceLogs = STATE.allAttendanceLogs.filter(l => l.date === STATE.today);
+              }
+
               items.forEach(i => processedIds.add(i.id));
             }
           }
@@ -1769,7 +1907,12 @@
                     isOverridden: isOverride,
                     operatorEmail: p.operatorEmail || STATE.currentUser.email,
                     operatorName: p.operatorName || STATE.currentUser.name,
-                    overrideReason: p.overrideReason || ''
+                    overrideReason: p.overrideReason || '',
+                    ...(p.equipment
+                      ? { equipment: normalizeEquipment(p.equipment) }
+                      : (idx !== -1 && logsList[idx].equipment
+                          ? { equipment: normalizeEquipment(logsList[idx].equipment) }
+                          : (targetType === 'Regular' && p.status !== 'Absent' ? { equipment: defaultEquipment() } : {})))
                   };
 
                   if (idx !== -1) {
@@ -1866,6 +2009,10 @@
           renderSpecialDutyTable();
           renderAdhocTasks();
           renderAbsenceReportsTab();
+          updateEquipmentMissingBadge();
+          if (!document.getElementById('sec-equipment')?.classList.contains('hidden')) {
+            renderEquipmentTab();
+          }
 
           if (this.queue.length === 0) {
             setSyncStatus(false, '已同步');
@@ -2305,6 +2452,7 @@
         initAdminSettingsView();
       }
       updateAbsencePendingBadge();
+      updateEquipmentMissingBadge();
 
       setSyncStatus(false, '已同步');
     }
@@ -2343,7 +2491,14 @@
           sdLate: 0,
           sdAbsent: 0,
           coverCount: 0,
-          coverRequestedCount: 0
+          coverRequestedCount: 0,
+          eqChecked: 0,
+          eqComplete: 0,
+          eqIncomplete: 0,
+          missBadge: 0,
+          missWarningSlip: 0,
+          missIpad: 0,
+          missPen: 0
         };
       });
 
@@ -2363,6 +2518,7 @@
       };
 
       const coverShiftSet = new Set();
+      const coveredOrigShiftSet = new Set();
       STATE.allDailyRoster.forEach(r => {
         const isCoverFlag = r.isShiftCover === true || String(r.isShiftCover ?? '').trim().toLowerCase() === 'true';
         const rawCover = (r.memberEmail ?? '').trim().toLowerCase();
@@ -2379,6 +2535,7 @@
         coverShiftSet.add(`${r.date}_${slotKey}_${coverEmailKey}`);
 
         if (origEmailKey && origEmailKey !== coverEmailKey) {
+          coveredOrigShiftSet.add(`${r.date}_${slotKey}_${origEmailKey}`);
           if (statsMap[coverEmailKey]) statsMap[coverEmailKey].coverCount++;
           if (statsMap[origEmailKey]) statsMap[origEmailKey].coverRequestedCount++;
         }
@@ -2404,6 +2561,9 @@
         const logKey = `${log.date}_${(log.slotName ?? '').trim().toLowerCase()}_${emailKey}`;
         const isCoverShift = coverShiftSet.has(logKey);
 
+        // 若原成員已找代更，就算曾被標記為 Absent 也不計缺席
+        if (log.status === 'Absent' && coveredOrigShiftSet.has(logKey)) return;
+
         if (log.status === 'Present') {
           statsMap[emailKey].present++;
           if (!isCoverShift) statsMap[emailKey].ownPresent++;
@@ -2413,6 +2573,21 @@
         } else if (log.status === 'Absent') {
           statsMap[emailKey].absent++;
           if (!isCoverShift) statsMap[emailKey].ownAbsent++;
+        }
+
+        if (log.status === 'Present' || log.status === 'Late' || log.equipment) {
+          const eq = normalizeEquipment(log.equipment);
+          statsMap[emailKey].eqChecked++;
+          const hasMissing = !eq.badge || !eq.warningSlip || !eq.ipad || !eq.pen;
+          if (hasMissing) {
+            statsMap[emailKey].eqIncomplete++;
+            if (!eq.badge) statsMap[emailKey].missBadge++;
+            if (!eq.warningSlip) statsMap[emailKey].missWarningSlip++;
+            if (!eq.ipad) statsMap[emailKey].missIpad++;
+            if (!eq.pen) statsMap[emailKey].missPen++;
+          } else {
+            statsMap[emailKey].eqComplete++;
+          }
         }
       });
 
@@ -2461,6 +2636,7 @@
         const attendanceRate = total > 0 ? ((mergedPresent + mergedLate) / total) : 0;
         const lateRate = total > 0 ? (mergedLate / total) : 0;
         const absentRate = total > 0 ? (mergedAbsent / total) : 0;
+        const eqRate = s.eqChecked > 0 ? (s.eqComplete / s.eqChecked) : 0;
 
         return {
           ...s,
@@ -2473,7 +2649,8 @@
           punctualityRate,
           attendanceRate,
           lateRate,
-          absentRate
+          absentRate,
+          eqRate
         };
       });
 
@@ -2580,7 +2757,13 @@
         lateRate: { label: '遲到率 (%)', get: r => r.total > 0 ? `${(r.lateRate * 100).toFixed(1)}%` : '0.0%' },
         absentRate: { label: '缺席率 (%)', get: r => r.total > 0 ? `${(r.absentRate * 100).toFixed(1)}%` : '0.0%' },
         coverCount: { label: '代更協助次數', get: r => r.coverCount },
-        coverRequestedCount: { label: '請人代更次數', get: r => r.coverRequestedCount }
+        coverRequestedCount: { label: '請人代更次數', get: r => r.coverRequestedCount },
+        eqIncomplete: { label: '漏帶裝備次數', get: r => r.eqIncomplete },
+        eqRate: { label: '裝備帶齊率 (%)', get: r => r.eqChecked > 0 ? `${(r.eqRate * 100).toFixed(1)}%` : '--' },
+        missBadge: { label: '漏帶Prefect章', get: r => r.missBadge },
+        missWarningSlip: { label: '漏帶警告紙', get: r => r.missWarningSlip },
+        missIpad: { label: '漏帶iPad', get: r => r.missIpad },
+        missPen: { label: '漏帶筆', get: r => r.missPen }
       };
 
       const selectedFields = checkboxes.map(cb => fieldConfig[cb.value]).filter(Boolean);
@@ -2644,7 +2827,13 @@
           '準時率 (%)': total > 0 ? Number(((present / total) * 100).toFixed(1)) : 0,
           '總出席率 (%)': total > 0 ? Number((((present + late) / total) * 100).toFixed(1)) : 0,
           '遲到率 (%)': total > 0 ? Number(((late / total) * 100).toFixed(1)) : 0,
-          '缺席率 (%)': total > 0 ? Number(((absent / total) * 100).toFixed(1)) : 0
+          '缺席率 (%)': total > 0 ? Number(((absent / total) * 100).toFixed(1)) : 0,
+          '漏帶裝備次數': members.reduce((sum, m) => sum + m.eqIncomplete, 0),
+          '裝備帶齊率 (%)': (() => {
+            const c = members.reduce((sum, m) => sum + m.eqChecked, 0);
+            const ok = members.reduce((sum, m) => sum + m.eqComplete, 0);
+            return c > 0 ? Number(((ok / c) * 100).toFixed(1)) : 0;
+          })()
         };
       });
       const wsTeams = XLSX.utils.json_to_sheet(teamRows);
@@ -2667,7 +2856,14 @@
           '總出席率 (%)': s.total > 0 ? Number((s.attendanceRate * 100).toFixed(1)) : 0,
           '遲到率 (%)': s.total > 0 ? Number((s.lateRate * 100).toFixed(1)) : 0,
           '缺席率 (%)': s.total > 0 ? Number((s.absentRate * 100).toFixed(1)) : 0,
-          '代更協助次數': s.coverCount
+          '代更協助次數': s.coverCount,
+          '裝備檢查次數': s.eqChecked,
+          '漏帶裝備次數': s.eqIncomplete,
+          '裝備帶齊率 (%)': s.eqChecked > 0 ? Number((s.eqRate * 100).toFixed(1)) : 0,
+          '漏帶Prefect章': s.missBadge,
+          '漏帶警告紙': s.missWarningSlip,
+          '漏帶iPad': s.missIpad,
+          '漏帶筆': s.missPen
         }));
       const wsInd = XLSX.utils.json_to_sheet(indRows);
       XLSX.utils.book_append_sheet(wb, wsInd, '2_個人考勤統計總表');
@@ -2686,10 +2882,38 @@
           '狀態': l.status,
           '是否覆寫': l.isOverridden ? '是' : '否',
           '操作人員': l.operatorName,
-          '備註': l.overrideReason || ''
+          '備註': l.overrideReason || '',
+          'Prefect章': l.taskType === 'Regular' && (l.status !== 'Absent' || l.equipment) ? (normalizeEquipment(l.equipment).badge ? '已帶' : '漏帶') : '',
+          '警告紙': l.taskType === 'Regular' && (l.status !== 'Absent' || l.equipment) ? (normalizeEquipment(l.equipment).warningSlip ? '已帶' : '漏帶') : '',
+          'iPad': l.taskType === 'Regular' && (l.status !== 'Absent' || l.equipment) ? (normalizeEquipment(l.equipment).ipad ? '已帶' : '漏帶') : '',
+          '筆': l.taskType === 'Regular' && (l.status !== 'Absent' || l.equipment) ? (normalizeEquipment(l.equipment).pen ? '已帶' : '漏帶') : '',
+          '漏帶項目': l.taskType === 'Regular' && (l.status !== 'Absent' || l.equipment) ? (getMissingEquipmentLabels(l.equipment).join('、') || '帶齊') : ''
         }));
       const wsRaw = XLSX.utils.json_to_sheet(rawRows);
       XLSX.utils.book_append_sheet(wb, wsRaw, '3_完整簽到原始明細');
+
+      const eqMissRows = [...STATE.allAttendanceLogs]
+        .filter(l => (l.taskType || 'Regular') === 'Regular' && (l.status !== 'Absent' || l.equipment))
+        .filter(l => getMissingEquipmentLabels(l.equipment).length > 0)
+        .sort((a, b) => (b.date || '').localeCompare(a.date || ''))
+        .map(l => {
+          const eq = normalizeEquipment(l.equipment);
+          return {
+            '日期': l.date,
+            '時段': l.slotName,
+            '成員姓名': getUserName(l.memberEmail),
+            'Email': l.memberEmail,
+            'Team': l.dutyTeam,
+            '點名狀態': l.status,
+            'Prefect章': eq.badge ? '已帶' : '漏帶',
+            '警告紙': eq.warningSlip ? '已帶' : '漏帶',
+            'iPad': eq.ipad ? '已帶' : '漏帶',
+            '筆': eq.pen ? '已帶' : '漏帶',
+            '漏帶項目': getMissingEquipmentLabels(l.equipment).join('、')
+          };
+        });
+      const wsEq = XLSX.utils.json_to_sheet(eqMissRows);
+      XLSX.utils.book_append_sheet(wb, wsEq, '4_裝備檢查漏帶明細');
 
       XLSX.writeFile(wb, `領袖生考勤數據統計_${STATE.today}.xlsx`);
       showSaveStatus('Excel 報表已成功匯出！');
@@ -3841,9 +4065,10 @@
       const teamSelect = document.getElementById('plan-team-filter');
       const analyticsTeamSelect = document.getElementById('analytics-team-filter');
       const arTeamSelect = document.getElementById('ar-team-filter');
+      const eqTeamSelect = document.getElementById('eq-team-filter');
       const teams = [...new Set(STATE.allUsers.filter(u => (u.role ?? '').toLowerCase() !== 'admin').map(u => u.team))].filter(Boolean).sort();
 
-      [teamSelect, analyticsTeamSelect, arTeamSelect].forEach(sel => {
+      [teamSelect, analyticsTeamSelect, arTeamSelect, eqTeamSelect].forEach(sel => {
         if (!sel) return;
         sel.innerHTML = '<option value="ALL">顯示所有 Team</option>';
         teams.forEach(team => {
@@ -3994,6 +4219,8 @@
       return nowMins >= cutoffMins;
     }
 
+    const AUTO_ABSENT_START_DATE = '2026-09-10';
+
     function autoMarkExpiredRegularAbsences() {
       if (!STATE.currentUser || !STATE.allDailyRoster || STATE.allDailyRoster.length === 0) return;
       const canWrite = STATE.currentUser.role === 'Admin' || STATE.currentUser.role === 'Leader';
@@ -4008,7 +4235,7 @@
       let addedCount = 0;
       STATE.allDailyRoster.forEach(r => {
         if (!r.date || !r.slotName || !r.memberEmail) return;
-        if (r.date > STATE.today) return;
+        if (r.date < AUTO_ABSENT_START_DATE || r.date > STATE.today) return;
         if (!isRegularSlotExpired(r.date, r.slotName)) return;
 
         const key = `${r.date}__${r.slotName.trim().toLowerCase()}__${r.memberEmail.trim().toLowerCase()}`;
@@ -4085,13 +4312,30 @@
         if (r && r.reportKey) reportMap.set(r.reportKey, r);
       });
 
+      const coveredOrigShiftSet = new Set();
+      (STATE.allDailyRoster || []).forEach(r => {
+        const isCoverFlag = r.isShiftCover === true || String(r.isShiftCover ?? '').trim().toLowerCase() === 'true';
+        const rawCover = (r.memberEmail ?? '').trim().toLowerCase();
+        const rawOrig = (r.originalMemberEmail ?? '').trim().toLowerCase();
+        if (!isCoverFlag && (!rawOrig || rawOrig === rawCover)) return;
+        if (rawOrig && rawOrig !== rawCover) {
+          coveredOrigShiftSet.add(`${r.date || ''}__${(r.slotName ?? '').trim().toLowerCase()}__${rawOrig}`);
+        }
+      });
+
       const itemsMap = new Map();
 
       // 1. 收集所有明確標記為 Absent 的點名紀錄
       (STATE.allAttendanceLogs || []).forEach(log => {
         if (log.status !== 'Absent') return;
+        if (!log.date || log.date < AUTO_ABSENT_START_DATE) return;
         const email = (log.memberEmail ?? '').trim().toLowerCase();
         if (!email) return;
+        // 已找代更的原成員不列入缺席 Report
+        if ((log.taskType || 'Regular') === 'Regular') {
+          const origKey = `${log.date}__${(log.slotName ?? '').trim().toLowerCase()}__${email}`;
+          if (coveredOrigShiftSet.has(origKey)) return;
+        }
         const userObj = STATE.allUsers.find(u => (u.email ?? '').trim().toLowerCase() === email);
         if (userObj && (userObj.role ?? '').trim().toLowerCase() === 'admin') return;
 
@@ -4121,7 +4365,7 @@
       });
 
       (STATE.specialDuties || []).forEach(ev => {
-        if (!ev.date || ev.date >= STATE.today || !Array.isArray(ev.entries)) return;
+        if (!ev.date || ev.date < AUTO_ABSENT_START_DATE || ev.date >= STATE.today || !Array.isArray(ev.entries)) return;
         ev.entries.forEach(entry => {
           const email = (entry.memberEmail ?? '').trim().toLowerCase();
           if (!email) return;
@@ -4444,8 +4688,255 @@
       showSaveStatus(`已設定已交後 ${days} 天自動消失`);
     }
 
+    // ==========================================
+    // 裝備檢查模組 (Prefect章、警告紙、iPad、筆 — 僅套用 Regular)
+    // ==========================================
+    const EQUIPMENT_ITEMS = [
+      { key: 'badge', label: 'Prefect章', short: '章' },
+      { key: 'warningSlip', label: '警告紙', short: '警告紙' },
+      { key: 'ipad', label: 'iPad', short: 'iPad' },
+      { key: 'pen', label: '筆', short: '筆' }
+    ];
+
+    function defaultEquipment() {
+      return { badge: true, warningSlip: true, ipad: true, pen: true };
+    }
+
+    function normalizeEquipment(eq) {
+      if (!eq || typeof eq !== 'object') return defaultEquipment();
+      return {
+        badge: eq.badge !== false,
+        warningSlip: eq.warningSlip !== false,
+        ipad: eq.ipad !== false,
+        pen: eq.pen !== false
+      };
+    }
+
+    function getMissingEquipmentLabels(eq) {
+      const n = normalizeEquipment(eq);
+      return EQUIPMENT_ITEMS.filter(item => !n[item.key]).map(item => item.label);
+    }
+
+    function getEquipmentDraftKey(date, slotName, email) {
+      return `${date || STATE.today}__${(slotName || '').trim().toLowerCase()}__${(email || '').trim().toLowerCase()}`;
+    }
+
+    function getEffectiveEquipment(date, slotName, email, existingLog) {
+      if (existingLog && existingLog.equipment) {
+        return normalizeEquipment(existingLog.equipment);
+      }
+      const dKey = getEquipmentDraftKey(date, slotName, email);
+      if (STATE.draftEquipment && STATE.draftEquipment[dKey]) {
+        return normalizeEquipment(STATE.draftEquipment[dKey]);
+      }
+      return defaultEquipment();
+    }
+
+    function renderEquipmentPillsHtml(eq, date, slotName, email, isEditable) {
+      const n = normalizeEquipment(eq);
+      const safeSlot = encodeURIComponent(slotName || '');
+      const safeEmail = encodeURIComponent(email || '');
+      return `<div class="flex flex-wrap gap-1">${EQUIPMENT_ITEMS.map(item => {
+        const ok = n[item.key];
+        const cls = ok
+          ? 'bg-emerald-50 text-emerald-700 border-emerald-300 hover:bg-emerald-100'
+          : 'bg-rose-100 text-rose-700 border-rose-300 hover:bg-rose-200 line-through font-bold';
+        const icon = ok ? 'fa-check' : 'fa-xmark';
+        const clickAttr = isEditable
+          ? `onclick="toggleEquipmentItem('${date}', '${safeSlot}', '${safeEmail}', '${item.key}')"`
+          : 'disabled';
+        return `<button type="button" ${clickAttr} title="${item.label}: ${ok ? '已帶' : '漏帶'}" class="inline-flex items-center space-x-0.5 px-1.5 py-0.5 rounded border text-[11px] transition ${cls} ${isEditable ? 'cursor-pointer' : 'opacity-70 cursor-default'}"><i class="fa-solid ${icon} text-[9px]"></i><span>${item.short}</span></button>`;
+      }).join('')}</div>`;
+    }
+
+    function toggleEquipmentItem(date, encSlot, encEmail, itemKey) {
+      const slotName = decodeURIComponent(encSlot);
+      const email = decodeURIComponent(encEmail);
+      const targetDate = date || STATE.today;
+
+      const matchFn = l =>
+        l.date === targetDate &&
+        (l.slotName ?? '').toLowerCase() === slotName.toLowerCase() &&
+        (l.memberEmail ?? '').toLowerCase() === email.toLowerCase() &&
+        (l.taskType || 'Regular') === 'Regular';
+
+      const idx = STATE.allAttendanceLogs.findIndex(matchFn);
+      if (idx !== -1) {
+        const log = STATE.allAttendanceLogs[idx];
+        const nextEq = normalizeEquipment(log.equipment);
+        nextEq[itemKey] = !nextEq[itemKey];
+        const updatedLog = { ...log, equipment: nextEq };
+        STATE.allAttendanceLogs[idx] = updatedLog;
+        if (targetDate === STATE.today) {
+          const cIdx = STATE.currentAttendanceLogs.findIndex(matchFn);
+          if (cIdx !== -1) STATE.currentAttendanceLogs[cIdx] = updatedLog;
+          else STATE.currentAttendanceLogs.push(updatedLog);
+        }
+        invalidateAnalyticsCache();
+        saveCurrentSnapshotToCache();
+
+        syncEngine.enqueue(updatedLog.isOverridden ? 'overrideAttendance' : 'processCheckIn', {
+          date: updatedLog.date,
+          slotName: updatedLog.slotName,
+          memberEmail: updatedLog.memberEmail,
+          dutyTeam: updatedLog.dutyTeam,
+          assignedFloor: String(updatedLog.assignedFloor || ''),
+          taskType: 'Regular',
+          eventId: '',
+          rawCheckInTime: updatedLog.rawCheckInTime,
+          status: updatedLog.status,
+          overrideReason: updatedLog.overrideReason || '',
+          operatorEmail: updatedLog.operatorEmail || STATE.currentUser.email,
+          operatorName: updatedLog.operatorName || STATE.currentUser.name,
+          equipment: nextEq
+        });
+      } else {
+        const dKey = getEquipmentDraftKey(targetDate, slotName, email);
+        const nextEq = STATE.draftEquipment[dKey] ? normalizeEquipment(STATE.draftEquipment[dKey]) : defaultEquipment();
+        nextEq[itemKey] = !nextEq[itemKey];
+        STATE.draftEquipment[dKey] = nextEq;
+      }
+
+      updateEquipmentMissingBadge();
+      renderCheckinTable();
+      if (!document.getElementById('sec-equipment')?.classList.contains('hidden')) {
+        renderEquipmentTab();
+      }
+    }
+
+    function collectEquipmentLogs() {
+      return (STATE.allAttendanceLogs || []).filter(l =>
+        (l.taskType || 'Regular') === 'Regular' &&
+        (l.status === 'Present' || l.status === 'Late' || Boolean(l.equipment))
+      ).map(l => {
+        const email = (l.memberEmail ?? '').trim().toLowerCase();
+        const userObj = STATE.allUsers.find(u => (u.email ?? '').trim().toLowerCase() === email);
+        const eq = normalizeEquipment(l.equipment);
+        const missing = getMissingEquipmentLabels(eq);
+        return {
+          ...l,
+          memberEmail: email,
+          memberName: userObj ? userObj.name : (l.memberEmail || ''),
+          dutyTeam: userObj ? (userObj.team || 'Unassigned') : (l.dutyTeam || 'Unassigned'),
+          equipment: eq,
+          missingLabels: missing,
+          isComplete: missing.length === 0
+        };
+      }).sort((a, b) => (b.date || '').localeCompare(a.date || '') || (a.slotName || '').localeCompare(b.slotName || '') || a.dutyTeam.localeCompare(b.dutyTeam));
+    }
+
+    function updateEquipmentMissingBadge() {
+      const badge = document.getElementById('equipment-missing-badge');
+      if (!badge || !STATE.currentUser) return;
+      const role = STATE.currentUser.role;
+      if (role === 'Member') {
+        badge.classList.add('hidden');
+        return;
+      }
+      const missingCount = collectEquipmentLogs().filter(r => {
+        if (r.isComplete) return false;
+        if (role === 'Leader') return r.dutyTeam === STATE.currentUser.team;
+        return true;
+      }).length;
+      if (missingCount > 0) {
+        badge.textContent = missingCount;
+        badge.classList.remove('hidden');
+      } else {
+        badge.classList.add('hidden');
+      }
+    }
+
+    async function renderEquipmentTab() {
+      const tbody = document.getElementById('eq-table-body');
+      if (!tbody || !STATE.currentUser) return;
+
+      if (!STATE.historyLoaded && STATE.historyLoadPromise) {
+        tbody.innerHTML = '<tr><td colspan="6" class="px-4 py-8 text-center text-slate-400"><i class="fa-solid fa-spinner fa-spin mr-2"></i>正在同步歷史月份裝備檢查資料...</td></tr>';
+        await STATE.historyLoadPromise;
+      }
+
+      const isAdmin = STATE.currentUser.role === 'Admin';
+      const isLeader = isAdmin || STATE.currentUser.role === 'Leader';
+      const scopeHint = document.getElementById('eq-scope-hint');
+      if (scopeHint) {
+        scopeHint.textContent = isAdmin
+          ? '權限：Admin（顯示所有 Team 裝備檢查紀錄）'
+          : `權限：Leader（僅顯示 ${STATE.currentUser.team} 裝備檢查紀錄）`;
+      }
+
+      const statusFilter = document.getElementById('eq-status-filter')?.value || 'MISSING';
+      const itemFilter = document.getElementById('eq-item-filter')?.value || 'ALL';
+      const teamFilter = isAdmin ? (document.getElementById('eq-team-filter')?.value || 'ALL') : STATE.currentUser.team;
+
+      let scoped = collectEquipmentLogs();
+      if (!isAdmin) {
+        scoped = scoped.filter(r => r.dutyTeam === STATE.currentUser.team);
+      } else if (teamFilter !== 'ALL') {
+        scoped = scoped.filter(r => r.dutyTeam === teamFilter);
+      }
+
+      // KPIs across scoped logs
+      const checkedCount = scoped.length;
+      const missingLogs = scoped.filter(r => !r.isComplete);
+      const completeCount = checkedCount - missingLogs.length;
+      const rateStr = checkedCount > 0 ? `${((completeCount / checkedCount) * 100).toFixed(1)}%` : '--';
+      const missBadge = scoped.filter(r => !r.equipment.badge).length;
+      const missWarn = scoped.filter(r => !r.equipment.warningSlip).length;
+      const missIpad = scoped.filter(r => !r.equipment.ipad).length;
+      const missPen = scoped.filter(r => !r.equipment.pen).length;
+
+      document.getElementById('eq-kpi-checked').textContent = checkedCount;
+      document.getElementById('eq-kpi-rate').textContent = rateStr;
+      document.getElementById('eq-kpi-missing').textContent = missingLogs.length;
+      document.getElementById('eq-kpi-breakdown').innerHTML = `
+        <span class="${missBadge > 0 ? 'text-rose-600' : 'text-slate-600'}">章: ${missBadge}</span>
+        <span class="${missWarn > 0 ? 'text-rose-600' : 'text-slate-600'}">警告紙: ${missWarn}</span>
+        <span class="${missIpad > 0 ? 'text-rose-600' : 'text-slate-600'}">iPad: ${missIpad}</span>
+        <span class="${missPen > 0 ? 'text-rose-600' : 'text-slate-600'}">筆: ${missPen}</span>
+      `;
+
+      let rows = scoped;
+      if (statusFilter === 'MISSING') {
+        rows = rows.filter(r => !r.isComplete);
+      }
+      if (itemFilter !== 'ALL') {
+        rows = rows.filter(r => !r.equipment[itemFilter]);
+      }
+
+      updateEquipmentMissingBadge();
+      tbody.innerHTML = '';
+
+      if (rows.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="6" class="px-4 py-8 text-center text-slate-400">目前沒有符合條件的裝備檢查紀錄</td></tr>';
+        return;
+      }
+
+      rows.forEach(row => {
+        const tr = document.createElement('tr');
+        const statusBadge = row.status === 'Present'
+          ? `<span class="bg-emerald-100 text-emerald-800 text-xs font-semibold px-2 py-0.5 rounded-full">Present</span>`
+          : (row.status === 'Late'
+            ? `<span class="bg-amber-100 text-amber-800 text-xs font-semibold px-2 py-0.5 rounded-full">Late</span>`
+            : `<span class="bg-rose-100 text-rose-800 text-xs font-semibold px-2 py-0.5 rounded-full">Absent</span>`);
+
+        const resultBadge = row.isComplete
+          ? `<span class="bg-emerald-100 text-emerald-800 text-xs font-semibold px-2.5 py-1 rounded-full">帶齊</span>`
+          : `<span class="bg-rose-100 text-rose-800 text-xs font-semibold px-2.5 py-1 rounded-full">漏帶：${escapeHtmlStr(row.missingLabels.join('、'))}</span>`;
+
+        tr.innerHTML = `
+          <td class="px-4 py-3 text-xs"><div class="font-mono font-semibold text-slate-700">${row.date}</div><div class="text-slate-500">${escapeHtmlStr(row.slotName)}</div></td>
+          <td class="px-4 py-3 font-medium text-slate-800">${escapeHtmlStr(row.memberName)}</td>
+          <td class="px-4 py-3 text-xs">${escapeHtmlStr(row.dutyTeam)}</td>
+          <td class="px-4 py-3">${statusBadge}</td>
+          <td class="px-4 py-3">${renderEquipmentPillsHtml(row.equipment, row.date, row.slotName, row.memberEmail, isLeader)}</td>
+          <td class="px-4 py-3 text-right whitespace-nowrap">${resultBadge}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
     function switchTab(tabKey) {
-      ['checkin', 'special-duty', 'cycle-plan', 'absence-reports', 'analytics', 'admin-settings'].forEach(key => {
+      ['checkin', 'special-duty', 'cycle-plan', 'absence-reports', 'equipment', 'analytics', 'admin-settings'].forEach(key => {
         const sec = document.getElementById(`sec-${key}`);
         const tab = document.getElementById(`tab-${key}`);
         if (sec && tab) {
@@ -4460,6 +4951,7 @@
       });
       if (tabKey === 'cycle-plan') loadCyclePlan();
       if (tabKey === 'absence-reports') renderAbsenceReportsTab();
+      if (tabKey === 'equipment') renderEquipmentTab();
       if (tabKey === 'analytics') loadAnalytics();
       if (tabKey === 'admin-settings') initAdminSettingsView();
     }
@@ -4474,7 +4966,7 @@
 
       const slotRoster = STATE.currentDailyRoster.filter(r => !r.slotName || (r.slotName ?? '').toLowerCase() === currentSlot.toLowerCase());
       if (slotRoster.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="6" class="px-4 py-8 text-center text-slate-400">當日目前無排班紀錄</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="7" class="px-4 py-8 text-center text-slate-400">當日目前無排班紀錄</td></tr>`;
         return;
       }
 
@@ -4519,6 +5011,7 @@
             </select>
           </td>
           <td class="px-4 py-3">${shiftCoverBadge}</td>
+          <td class="px-4 py-3">${renderEquipmentPillsHtml(getEffectiveEquipment(STATE.today, currentSlot, row.memberEmail, log), STATE.today, currentSlot, row.memberEmail, isLeader)}</td>
           <td class="px-4 py-3">${statusBadge}</td>
           <td class="px-4 py-3 text-right space-x-1">
             ${isLeader ? `
@@ -4589,6 +5082,7 @@
 
       const existingLogIdx = STATE.currentAttendanceLogs.findIndex(matchFn);
       const oldLogBackup = existingLogIdx !== -1 ? { ...STATE.currentAttendanceLogs[existingLogIdx] } : null;
+      const eqState = getEffectiveEquipment(STATE.today, slotName, email, oldLogBackup);
 
       const newLog = {
         logId: oldLogBackup ? oldLogBackup.logId : 'TEMP-' + Date.now(),
@@ -4603,7 +5097,8 @@
         isOverridden: false,
         operatorEmail: STATE.currentUser.email,
         operatorName: STATE.currentUser.name,
-        overrideReason: customTime ? '補交點名' : ''
+        overrideReason: customTime ? '補交點名' : '',
+        equipment: eqState
       };
 
       const applyFn = () => {
@@ -4633,6 +5128,9 @@
       applyFn();
       renderCheckinTable();
 
+      delete STATE.draftEquipment[getEquipmentDraftKey(STATE.today, slotName, email)];
+      updateEquipmentMissingBadge();
+
       syncEngine.enqueue('processCheckIn', {
         date: STATE.today,
         slotName,
@@ -4642,8 +5140,9 @@
         taskType: 'Regular',
         rawCheckInTime,
         status: calcStatus,
-        overrideReason: customTime ? '補交點名' : ''
-      }, applyFn, rollbackFn);
+        overrideReason: customTime ? '補交點名' : '',
+        equipment: eqState
+      });
     }
 
     function renderAdhocTasks() {
@@ -4889,10 +5388,23 @@
         }
       });
       STATE.currentDailyRoster = STATE.allDailyRoster.filter(r => r.date === STATE.today);
+      // 補換更時，立即移除原成員在該時段的舊 Absent 紀錄
+      STATE.allAttendanceLogs = STATE.allAttendanceLogs.filter(l => !(
+        l.date === STATE.today &&
+        (l.taskType || 'Regular') === 'Regular' &&
+        (l.slotName ?? '').toLowerCase() === slotName.toLowerCase() &&
+        (l.memberEmail ?? '').toLowerCase() === origEmail.toLowerCase() &&
+        l.status === 'Absent'
+      ));
+      STATE.currentAttendanceLogs = STATE.allAttendanceLogs.filter(l => l.date === STATE.today);
       invalidateAnalyticsCache();
+      updateAbsencePendingBadge();
 
       closeModal('modal-cover');
       renderCheckinTable();
+      if (!document.getElementById('sec-absence-reports')?.classList.contains('hidden')) {
+        renderAbsenceReportsTab();
+      }
 
       syncEngine.enqueue('shiftCover', {
         date: STATE.today,
