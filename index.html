@@ -2541,6 +2541,9 @@
         }
       });
 
+      // 有效當值 (日期 + 時段 + Team) 集合，過濾全 Team 皆無實質點名的自動缺席紀錄
+      const activeTeamSlotSet = buildActiveTeamSlotSet();
+
       // 同時建立 SpecialDuty 簽到 O(1) 索引 Map，避免雙層迴圈掃描
       const sdLogMap = new Map();
       STATE.allAttendanceLogs.forEach(log => {
@@ -2560,6 +2563,10 @@
 
         const logKey = `${log.date}_${(log.slotName ?? '').trim().toLowerCase()}_${emailKey}`;
         const isCoverShift = coverShiftSet.has(logKey);
+
+        // 若該 Team 該日該時段無人準時/遲到/手動覆寫，排除自動結算的缺席紀錄
+        const slotTeam = log.dutyTeam || statsMap[emailKey].team || 'Unassigned';
+        if (isAutoAbsentLog(log) && !activeTeamSlotSet.has(getTeamSlotKey(log.date, log.slotName, slotTeam))) return;
 
         // 若原成員已找代更，就算曾被標記為 Absent 也不計缺席
         if (log.status === 'Absent' && coveredOrigShiftSet.has(logKey)) return;
@@ -4221,6 +4228,30 @@
 
     const AUTO_ABSENT_START_DATE = '2026-09-10';
 
+    function isAutoAbsentLog(log) {
+      if (!log || log.status !== 'Absent') return false;
+      if (log.isOverridden) return false;
+      if (log.operatorName === '系統自動結算') return true;
+      if (typeof log.logId === 'string' && log.logId.startsWith('AUTOABS-')) return true;
+      if (typeof log.overrideReason === 'string' && log.overrideReason.includes('逾時未簽到')) return true;
+      return false;
+    }
+
+    function getTeamSlotKey(date, slotName, dutyTeam) {
+      return `${date || ''}__${String(slotName || '').trim().toLowerCase()}__${String(dutyTeam || 'Unassigned').trim().toLowerCase()}`;
+    }
+
+    // 建立「有效當值 (日期 + 時段 + Team)」集合：該 Team 在該時段只要至少有一人準時、遲到或手動覆寫，即視為有效當值
+    function buildActiveTeamSlotSet() {
+      const activeSet = new Set();
+      (STATE.allAttendanceLogs || []).forEach(log => {
+        if ((log.taskType || 'Regular') !== 'Regular') return;
+        if (isAutoAbsentLog(log)) return;
+        activeSet.add(getTeamSlotKey(log.date, log.slotName, log.dutyTeam || 'Unassigned'));
+      });
+      return activeSet;
+    }
+
     function autoMarkExpiredRegularAbsences() {
       if (!STATE.currentUser || !STATE.allDailyRoster || STATE.allDailyRoster.length === 0) return;
       const canWrite = STATE.currentUser.role === 'Admin' || STATE.currentUser.role === 'Leader';
@@ -4232,11 +4263,17 @@
         }
       });
 
+      const activeTeamSlotSet = buildActiveTeamSlotSet();
+
       let addedCount = 0;
       STATE.allDailyRoster.forEach(r => {
         if (!r.date || !r.slotName || !r.memberEmail) return;
         if (r.date < AUTO_ABSENT_START_DATE || r.date > STATE.today) return;
         if (!isRegularSlotExpired(r.date, r.slotName)) return;
+
+        // 全 Team 該日該時段無人準時/遲到/手動覆寫，視為無需當值，跳過自動寫入缺席
+        const teamSlotKey = getTeamSlotKey(r.date, r.slotName, r.dutyTeam || 'Unassigned');
+        if (!activeTeamSlotSet.has(teamSlotKey)) return;
 
         const key = `${r.date}__${r.slotName.trim().toLowerCase()}__${r.memberEmail.trim().toLowerCase()}`;
         if (existingLogKeys.has(key)) return;
@@ -4323,6 +4360,7 @@
         }
       });
 
+      const activeTeamSlotSet = buildActiveTeamSlotSet();
       const itemsMap = new Map();
 
       // 1. 收集所有明確標記為 Absent 的點名紀錄
@@ -4331,8 +4369,11 @@
         if (!log.date || log.date < AUTO_ABSENT_START_DATE) return;
         const email = (log.memberEmail ?? '').trim().toLowerCase();
         if (!email) return;
-        // 已找代更的原成員不列入缺席 Report
         if ((log.taskType || 'Regular') === 'Regular') {
+          // 若該 Team 該日該時段無人準時/遲到/手動覆寫，隱藏自動結算的缺席 Report
+          const slotTeam = log.dutyTeam || 'Unassigned';
+          if (isAutoAbsentLog(log) && !activeTeamSlotSet.has(getTeamSlotKey(log.date, log.slotName, slotTeam))) return;
+          // 已找代更的原成員不列入缺席 Report
           const origKey = `${log.date}__${(log.slotName ?? '').trim().toLowerCase()}__${email}`;
           if (coveredOrigShiftSet.has(origKey)) return;
         }
